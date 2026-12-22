@@ -181,7 +181,7 @@ class TemplatesTest {
         val templates = Templates(Template.GSON.toJson(listOf(first, second)))
 
         val effective = templates.getFilteredTemplates("query", "com.example.app").single()
-        assertEquals(emptyList(), effective.permittedMediaTypes)
+        assertEquals(emptyList<Int>(), effective.permittedMediaTypes)
         assertEquals(Template.ALBUM_MODE_NONE, effective.albumMode)
         assertFalse(templates.shouldIntercept(listOf(effective), "/storage/emulated/0/Private/a.jpg", "image/jpeg"))
         assertFalse(templates.shouldIntercept(listOf(effective), "/a.jpg", "image/jpeg"))

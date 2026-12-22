@@ -230,6 +230,8 @@ class ManagerService : IManagerService.Stub() {
     override fun getMediaAlbumPaths(): List<String> {
         enforceCallerPermission()
         internalQuery.set(true)
+        // The Binder caller is the manager app; query MediaProvider under its own identity.
+        val identityToken = Binder.clearCallingIdentity()
         try {
             val albums = LinkedHashSet<String>()
             val cursor = context.contentResolver.query(
@@ -264,6 +266,7 @@ class ManagerService : IManagerService.Stub() {
             L.e("ManagerService", "Failed to enumerate media albums", t)
             return emptyList()
         } finally {
+            Binder.restoreCallingIdentity(identityToken)
             internalQuery.remove()
         }
     }

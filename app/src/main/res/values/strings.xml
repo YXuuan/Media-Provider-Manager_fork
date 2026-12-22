@@ -167,11 +167,11 @@
     <string name="all_apps_scope">All apps (including future installs)</string>
     <string name="select_all">Select all</string>
     <string name="clear_selection">Clear</string>
-    <string name="album_visibility_title">Album visibility</string>
+    <string name="album_visibility_title">Album &amp; path visibility</string>
     <string name="album_mode_none">Unrestricted</string>
     <string name="album_mode_blacklist">Blacklist: checked albums are hidden</string>
     <string name="album_mode_whitelist">Whitelist: only checked albums are visible</string>
-    <string name="album_scope_hint">Blacklist hides the checked albums; whitelist shows only the checked albums. Path filters still apply.</string>
+    <string name="album_scope_hint">Blacklist hides the selected paths; whitelist shows only the selected paths. Albums are discovered automatically and paths can be added manually.</string>
     <string name="select_albums">Select albums</string>
     <string name="albums_selected_count">%d album(s) selected</string>
     <string name="loading_albums">Loading existing albums…</string>

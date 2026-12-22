@@ -156,11 +156,11 @@
     <string name="all_apps_scope">所有应用（含后续新增）</string>
     <string name="select_all">全选</string>
     <string name="clear_selection">清空</string>
-    <string name="album_visibility_title">相册可见范围</string>
+    <string name="album_visibility_title">相册与路径可见范围</string>
     <string name="album_mode_none">不限制</string>
     <string name="album_mode_blacklist">黑名单（勾选相册不可见）</string>
     <string name="album_mode_whitelist">白名单（仅勾选相册可见）</string>
-    <string name="album_scope_hint">黑名单会隐藏勾选的相册；白名单仅显示勾选的相册。过滤路径仍单独生效。</string>
+    <string name="album_scope_hint">黑名单隐藏选中的相册/路径；白名单仅显示选中的相册/路径。相册自动获取，也可手动补充路径。</string>
     <string name="select_albums">选择相册</string>
     <string name="albums_selected_count">已选择 %d 个相册</string>
     <string name="loading_albums">正在获取已有相册…</string>

@@ -41,21 +41,24 @@ fun templateMediaTypeSummary(context: Context, template: Template): String? =
         }
 
 fun albumModeLabel(context: Context, value: String?): String = when (value) {
-    Template.ALBUM_MODE_BLACKLIST -> context.getString(R.string.album_mode_blacklist)
     Template.ALBUM_MODE_WHITELIST -> context.getString(R.string.album_mode_whitelist)
-    else -> context.getString(R.string.album_mode_none)
+    else -> context.getString(R.string.album_mode_blacklist)
 }
 
-fun templateAlbumSummary(context: Context, template: Template): String? =
-    template.albumPaths
-        ?.takeIf { it.isNotEmpty() && template.albumMode != null }
-        ?.let {
-            context.getString(
-                R.string.album_mode_summary,
-                albumModeLabel(context, template.albumMode),
-                it.size,
-            )
-        }
+/** Legacy filter_path entries are shown as blacklist albums. */
+fun templateAlbumSummary(context: Context, template: Template): String? {
+    val paths = (template.albumPaths.orEmpty() + template.filterPath.orEmpty()).distinct()
+    return paths.takeIf { it.isNotEmpty() }?.let {
+        context.getString(
+            R.string.album_mode_summary,
+            albumModeLabel(
+                context,
+                template.albumMode ?: Template.ALBUM_MODE_BLACKLIST,
+            ),
+            it.size,
+        )
+    }
+}
 
 fun templateFilterPathSummary(context: Context, template: Template): String? =
     template.filterPath

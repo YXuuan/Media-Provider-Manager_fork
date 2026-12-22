@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## 1.0.3 — 2026-12-22
+
+- 修复相册自动获取失败：注入端在 Binder 调用中查询 MediaProvider 时调用身份仍是管理 App UID，触发 `SecurityException`；查询前改为 `Binder.clearCallingIdentity()` / `restoreCallingIdentity()`。
+- 合并「过滤路径」与「相册可见范围」为单一路径作用域：不限制 / 黑名单 / 白名单，自动发现相册并支持手动添加绝对路径。旧规则的 `filter_path` 自动按黑名单读入并在保存时迁移到 `album_paths`，后端向后兼容。
+- 移除独立的过滤路径编辑器与目录选择器，避免两套入口造成重复和混淆。
+
+Fixes album enumeration (`SecurityException` from calling identity) and merges the old Filter path editor into the single album/path visibility scope (blacklist/whitelist), with backward-compatible migration of `filter_path`.
+
 ## 1.0.2 — 2026-12-22
 
 - 修复现代 Xposed 框架下部分 ROM（已确认小米 HyperOS / Android 16）的 MediaProvider 初始化时机问题：`ContentProvider.attachInfo` Hook 从 `onPackageReady` 提前到 `onModuleLoaded` 安装，并增加基于宿主 Application 的延迟兜底初始化。此前模块已加载但媒体服务 Hook 未安装，表现为「已激活，待重启作用域」。

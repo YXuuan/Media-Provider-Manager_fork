@@ -21,8 +21,6 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.provider.MediaStore.Files.FileColumns
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,9 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -51,7 +46,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -79,7 +73,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.gm.cleaner.plugin.R
-import me.gm.cleaner.plugin.model.FilterPathDisplay
 import me.gm.cleaner.plugin.model.Template
 import me.gm.cleaner.plugin.model.TemplateEditor
 import me.gm.cleaner.plugin.ui.components.AppIcon
@@ -134,16 +127,15 @@ fun CreateTemplateScreen(
     val initialOperations = hookOperation ?: listOf("query", "insert")
     val initialPackageNames = packageNames?.distinct().orEmpty()
     val initialMediaTypes = permittedMediaTypes?.mapNotNull { it.toIntOrNull() }.orEmpty()
-    val initialPaths = filterPaths?.distinct().orEmpty()
-    val initialAlbumMode = albumMode.takeIf {
-        it == Template.ALBUM_MODE_BLACKLIST || it == Template.ALBUM_MODE_WHITELIST
-    }
-    val initialAlbumPaths = albumPaths?.distinct().orEmpty()
+    val legacyPaths = filterPaths?.distinct().orEmpty()
+    val initialAlbumMode = albumMode
+        ?.takeIf { it == Template.ALBUM_MODE_BLACKLIST || it == Template.ALBUM_MODE_WHITELIST }
+        ?: Template.ALBUM_MODE_BLACKLIST.takeIf { legacyPaths.isNotEmpty() }
+    val initialAlbumPaths = (albumPaths ?: legacyPaths).distinct()
     var name by rememberSaveable { mutableStateOf(templateName.orEmpty()) }
     var selectedOperations by rememberSaveable { mutableStateOf(initialOperations) }
     var selectedPackageNames by rememberSaveable { mutableStateOf(initialPackageNames) }
     var selectedMediaTypes by rememberSaveable { mutableStateOf(initialMediaTypes) }
-    var selectedFilterPaths by rememberSaveable { mutableStateOf(initialPaths) }
     var selectedApplyToAllApps by rememberSaveable { mutableStateOf(applyToAllApps) }
     var selectedAlbumMode by rememberSaveable { mutableStateOf<String?>(initialAlbumMode) }
     var selectedAlbumPaths by rememberSaveable { mutableStateOf(initialAlbumPaths) }
@@ -151,12 +143,8 @@ fun CreateTemplateScreen(
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     var showAppPickerDialog by rememberSaveable { mutableStateOf(false) }
     var showAlbumPickerDialog by rememberSaveable { mutableStateOf(false) }
-    var pathEditorOpen by rememberSaveable { mutableStateOf(false) }
-    var editingPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var pathInput by rememberSaveable { mutableStateOf("") }
     var errorResource by remember { mutableStateOf<Int?>(null) }
     val errorMessage = errorResource?.let { stringResource(it) }
-    val pickerFailureMessage = stringResource(R.string.path_picker_failed)
     LaunchedEffect(errorMessage) {
         errorMessage?.let { snackbarHostState.showSnackbar(it) }
     }
@@ -164,7 +152,6 @@ fun CreateTemplateScreen(
         selectedOperations.toSet() != initialOperations.toSet() ||
         selectedPackageNames.toSet() != initialPackageNames.toSet() ||
         selectedMediaTypes.toSet() != initialMediaTypes.toSet() ||
-        selectedFilterPaths != initialPaths ||
         selectedApplyToAllApps != applyToAllApps ||
         selectedAlbumMode != initialAlbumMode ||
         selectedAlbumPaths != initialAlbumPaths
@@ -176,17 +163,6 @@ fun CreateTemplateScreen(
     BackHandler { requestBack() }
 
     val hookOperations = listOf("query", "insert")
-    val openDocumentTreeLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val path = runCatching { treeUriToFile(uri, context)?.path }.getOrNull()
-        if (path == null) {
-            scope.launch { snackbarHostState.showSnackbar(pickerFailureMessage) }
-            return@rememberLauncherForActivityResult
-        }
-        selectedFilterPaths = (selectedFilterPaths + path).distinct().sorted()
-    }
 
     fun saveTemplate() {
         if (isSaving) return
@@ -205,7 +181,8 @@ fun CreateTemplateScreen(
             hookOperation = selectedOperations,
             applyToApp = if (selectedApplyToAllApps) null else normalizedApps,
             permittedMediaTypes = selectedMediaTypes.ifEmpty { null },
-            filterPath = selectedFilterPaths.ifEmpty { null },
+            // Legacy filter_path is now part of the single album/path scope.
+            filterPath = null,
             applyToAllApps = selectedApplyToAllApps,
             albumMode = selectedAlbumMode.takeIf { normalizedAlbumPaths != null },
             albumPaths = normalizedAlbumPaths,
@@ -421,44 +398,6 @@ fun CreateTemplateScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionHeader(
-                    title = stringResource(R.string.filter_path_title),
-                    supporting = stringResource(R.string.filter_paths_hint),
-                )
-                PreferenceGroup {
-                    PathPickerRow(
-                        title = stringResource(R.string.add_path),
-                        onClick = { if (!isSaving) openDocumentTreeLauncher.launch(null) },
-                    )
-                    TextButton(enabled = !isSaving, onClick = {
-                        editingPath = null
-                        pathInput = ""
-                        pathEditorOpen = true
-                    }) { Text(stringResource(R.string.enter_path)) }
-                    if (selectedFilterPaths.isNotEmpty()) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    selectedFilterPaths.forEachIndexed { index, path ->
-                        FilterPathRow(
-                            enabled = !isSaving,
-                            path = path,
-                            onEdit = {
-                                editingPath = path
-                                pathInput = path
-                                pathEditorOpen = true
-                            },
-                            onRemove = {
-                                selectedFilterPaths = selectedFilterPaths.filterNot { it == path }
-                            },
-                        )
-                        if (index != selectedFilterPaths.lastIndex) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionHeader(
                     title = stringResource(R.string.permitted_media_types_title),
                     supporting = stringResource(R.string.media_types_hint),
                 )
@@ -525,38 +464,6 @@ fun CreateTemplateScreen(
         )
     }
 
-    if (pathEditorOpen) {
-        AlertDialog(
-            onDismissRequest = { pathEditorOpen = false },
-            title = { Text(stringResource(R.string.edit_path)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = pathInput,
-                        onValueChange = { pathInput = it },
-                        label = { Text(stringResource(R.string.absolute_path)) },
-                        singleLine = true,
-                        isError = pathInput.isNotEmpty() && !pathInput.startsWith("/"),
-                    )
-                    Text(stringResource(R.string.path_exact_hint), style = MaterialTheme.typography.bodySmall)
-                    PathCharacterWarning(pathInput)
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = pathInput.startsWith("/") && !isSaving,
-                    onClick = {
-                        selectedFilterPaths = (selectedFilterPaths.filterNot { it == editingPath } + pathInput)
-                            .distinct().sorted()
-                        pathEditorOpen = false
-                    },
-                ) { Text(stringResource(R.string.confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pathEditorOpen = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
 }
 
 @Composable
@@ -924,64 +831,6 @@ private fun AlbumPickerDialog(
 }
 
 @Composable
-private fun PathPickerRow(
-    title: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Default.Folder,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 12.dp),
-        )
-    }
-}
-
-@Composable
-private fun FilterPathRow(
-    enabled: Boolean,
-    path: String,
-    onEdit: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = path,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            PathCharacterWarning(path)
-        }
-        IconButton(onClick = onEdit, enabled = enabled) {
-            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_path))
-        }
-        IconButton(onClick = onRemove, enabled = enabled) {
-            Icon(
-                imageVector = Icons.Default.Delete,
-                contentDescription = stringResource(R.string.delete),
-                tint = MaterialTheme.colorScheme.error,
-            )
-        }
-    }
-}
-
-@Composable
 private fun TemplateToggleRow(
     enabled: Boolean,
     checked: Boolean,
@@ -1018,14 +867,3 @@ private fun TemplateToggleRow(
     }
 }
 
-@Composable
-private fun PathCharacterWarning(path: String) {
-    val revealed = remember(path) { FilterPathDisplay.revealed(path) }
-    if (revealed != path) {
-        Text(
-            stringResource(R.string.path_invisible_warning, revealed),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
-}

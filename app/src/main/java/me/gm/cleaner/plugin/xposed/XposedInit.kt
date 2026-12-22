@@ -13,6 +13,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Log
 import io.github.libxposed.api.XposedInterface.ExceptionMode
@@ -43,12 +45,22 @@ class XposedInit : XposedModule() {
             log(priority, "MPM", message, throwable)
         }
         log(Log.INFO, "MPM", "API $apiVersion loaded in ${param.processName}")
+        // Install as early as possible: some ROMs attach MediaProvider before onPackageReady runs.
+        if (param.processName in PROVIDER_PROCESSES) {
+            installAttachHook(param.processName)
+            if (param.processName in MEDIA_PROVIDER_PROCESSES) scheduleMediaProviderFallback()
+        }
     }
 
     override fun onPackageReady(param: PackageReadyParam) {
         if (param.packageName !in MediaTables.SYSTEM_CALLING_PACKAGES &&
             param.packageName != "com.android.providers.downloads"
         ) return
+        // Fallback for processes whose name does not match the package name.
+        installAttachHook(param.packageName)
+    }
+
+    private fun installAttachHook(owner: String) {
         if (!attachHookInstalled.compareAndSet(false, true)) return
         try {
             val method = ContentProvider::class.java.getDeclaredMethod(
@@ -61,9 +73,10 @@ class XposedInit : XposedModule() {
                     val provider = chain.thisObject as? ContentProvider
                     if (context != null && providerInfo != null && provider != null) {
                         val authorities = providerInfo.authority.orEmpty().split(';')
+                        log(Log.INFO, "MPM", "Provider attach in ${context.packageName}: $authorities")
                         when {
                             MediaStore.AUTHORITY in authorities -> initializeMediaProvider(
-                                context, provider.javaClass.classLoader ?: param.classLoader,
+                                context, provider.javaClass.classLoader ?: javaClass.classLoader!!,
                             )
                             "downloads" in authorities -> initializeDownloadProvider()
                         }
@@ -73,10 +86,33 @@ class XposedInit : XposedModule() {
                 }
                 chain.proceed()
             }
+            log(Log.INFO, "MPM", "ContentProvider.attachInfo hook installed for $owner")
         } catch (t: Throwable) {
             attachHookInstalled.set(false)
-            L.e("Unable to hook ContentProvider.attachInfo for ${param.packageName}", t)
+            L.e("Unable to hook ContentProvider.attachInfo for $owner", t)
         }
+    }
+
+    /**
+     * If attachInfo already ran before this module was injected, initialize from the host
+     * Application on the main looper instead. The atomic guard keeps this idempotent.
+     */
+    private fun scheduleMediaProviderFallback() {
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                val activityThread = Class.forName("android.app.ActivityThread")
+                val app = activityThread.getDeclaredMethod("currentApplication")
+                    .invoke(null) as? Context
+                if (app == null) {
+                    L.e("MediaProvider fallback init: application context unavailable")
+                    return@postDelayed
+                }
+                log(Log.INFO, "MPM", "MediaProvider fallback init from ${app.packageName}")
+                initializeMediaProvider(app, app.classLoader ?: javaClass.classLoader!!)
+            } catch (t: Throwable) {
+                L.e("MediaProvider fallback init failed", t)
+            }
+        }, FALLBACK_INIT_DELAY_MS)
     }
 
     private fun initializeMediaProvider(context: Context, loader: ClassLoader) {
@@ -153,5 +189,20 @@ class XposedInit : XposedModule() {
             downloadProviderInitialized.set(false)
             L.e("DownloadProvider hook initialization failed; provider will run unmodified", t)
         }
+    }
+
+    companion object {
+        private const val FALLBACK_INIT_DELAY_MS = 1500L
+        private val MEDIA_PROVIDER_PROCESSES = setOf(
+            "com.android.providers.media",
+            "com.android.providers.media.module",
+            "com.google.android.providers.media",
+            "com.google.android.providers.media.module",
+            "com.samsung.android.providers.media",
+        )
+        private val PROVIDER_PROCESSES = MEDIA_PROVIDER_PROCESSES + setOf(
+            "com.android.providers.downloads",
+            "android.process.media",
+        )
     }
 }

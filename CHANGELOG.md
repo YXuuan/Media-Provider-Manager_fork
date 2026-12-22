@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 1.0.2 — 2026-12-22
+
+- 修复现代 Xposed 框架下部分 ROM（已确认小米 HyperOS / Android 16）的 MediaProvider 初始化时机问题：`ContentProvider.attachInfo` Hook 从 `onPackageReady` 提前到 `onModuleLoaded` 安装，并增加基于宿主 Application 的延迟兜底初始化。此前模块已加载但媒体服务 Hook 未安装，表现为「已激活，待重启作用域」。
+- 增加关键诊断日志（进程名、Hook 安装、Provider attach、兜底初始化），Debug 构建同时把 INFO 及以上日志镜像到 `/sdcard/Android/data/<包名>/files/mpm-debug.log`，便于直接导出排查。
+
+Fixes MediaProvider hook initialization on ROMs where `attachInfo` runs before `onPackageReady` (confirmed on Xiaomi HyperOS / Android 16): the hook is now installed in `onModuleLoaded` with a delayed fallback, plus diagnostic logs and an optional external debug log file.
+
 ## 1.0.1 — 2026-12-22
 
 本 fork 的首个正式版，基于现代 libxposed API 102 的 `1.1.0-dev` 代码，版本号定为 `1.0.1` 并新增以下能力：

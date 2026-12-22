@@ -16,8 +16,10 @@
 
 package me.gm.cleaner.plugin.util
 
+import android.os.Environment
 import android.util.Log
 import me.gm.cleaner.plugin.BuildConfig
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -50,6 +52,43 @@ object L {
         } catch (_: Throwable) {
             // A logging failure must not change the result of a hooked system operation.
         }
+        writeExternal(priority, message, throwable)
+    }
+
+    /**
+     * Debug builds also mirror INFO+ logs to a file the user can pull without root:
+     * /sdcard/Android/data/<applicationId>/files/mpm-debug.log
+     * The injected process may be denied by SELinux; failure silently disables this mirror.
+     */
+    private val externalLogFile: File by lazy {
+        File(
+            Environment.getExternalStorageDirectory(),
+            "Android/data/${BuildConfig.APPLICATION_ID}/files/mpm-debug.log",
+        )
+    }
+
+    @Volatile
+    private var externalLogEnabled = BuildConfig.DEBUG
+
+    private fun writeExternal(priority: Int, message: String, throwable: Throwable?) {
+        if (!externalLogEnabled || priority < INFO) return
+        try {
+            val file = externalLogFile
+            if (file.length() > MAX_EXTERNAL_LOG_BYTES) file.delete()
+            file.parentFile?.mkdirs()
+            val level = when (priority) {
+                Log.VERBOSE -> "V"
+                Log.DEBUG -> "D"
+                Log.INFO -> "I"
+                Log.WARN -> "W"
+                else -> "E"
+            }
+            val body = "${System.currentTimeMillis()} $level $message" +
+                (throwable?.let { "\n" + Log.getStackTraceString(it) } ?: "")
+            file.appendText(body + "\n")
+        } catch (_: Throwable) {
+            externalLogEnabled = false
+        }
     }
     
     // Log level constants
@@ -66,6 +105,7 @@ object L {
     // Debounce settings
     private const val DEFAULT_DEBOUNCE_MS = 1000L
     private const val MAX_CACHE_SIZE = 100
+    private const val MAX_EXTERNAL_LOG_BYTES = 1024L * 1024L
     
     // Debounce cache: message key -> last log time
     private val debounceCache = ConcurrentHashMap<String, Long>()

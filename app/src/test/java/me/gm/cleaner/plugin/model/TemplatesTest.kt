@@ -174,7 +174,7 @@ class TemplatesTest {
         )
         val second = first.copy(
             templateName = "second",
-            permittedMediaTypes = null,
+            permittedMediaTypes = emptyList(),
             albumMode = Template.ALBUM_MODE_NONE,
             albumPaths = null,
         )

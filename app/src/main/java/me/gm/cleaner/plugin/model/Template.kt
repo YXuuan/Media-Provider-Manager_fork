@@ -49,7 +49,7 @@ data class Template(
         permittedMediaTypes = later.permittedMediaTypes ?: permittedMediaTypes,
         filterPath = later.filterPath ?: filterPath,
         albumMode = later.albumMode ?: albumMode,
-        albumPaths = later.albumPaths ?: albumPaths,
+        albumPaths = if (later.albumMode == ALBUM_MODE_NONE) null else later.albumPaths ?: albumPaths,
     )
 }
 

@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 1.0.4 — 2026-12-22
+
+- 相册自动获取补全：遍历所有可用外部存储卷（含 SD 卡），取消 4000 行扫描上限（提高到 20 万行，相册数量上限仍为 200），并在 Debug 日志中打印实际枚举出的路径，便于核对遗漏。
+- 注意：Android 多用户/工作资料（如 `/storage/emulated/999/`）的媒体库不在当前用户的 MediaStore 卷内，仍需在相册选择器中手动添加该路径。
+
+Improves album enumeration across all external volumes with a much higher scan cap and logs discovered paths for diagnosis. Media belonging to other Android users/profiles must still be added manually.
+
 ## 1.0.3 — 2026-12-22
 
 - 修复相册自动获取失败：注入端在 Binder 调用中查询 MediaProvider 时调用身份仍是管理 App UID，触发 `SecurityException`；查询前改为 `Binder.clearCallingIdentity()` / `restoreCallingIdentity()`。

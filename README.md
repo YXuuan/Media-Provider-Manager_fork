@@ -58,7 +58,7 @@ If Google Photos or another app still shows filtered content, check template ass
 ## Compatibility
 
 - Android 10 (API 29) is the minimum supported version; Android 10–16 is the primary compatibility range.
-- This fork's 1.0.3 and development branch require a framework implementing modern Xposed API 102. Enable the suggested MediaProvider and DownloadProvider scopes; the module app connects through the framework service and does not need a self-scope. Upstream 1.0.0 used the legacy API; verify framework support before upgrading.
+- This fork's 1.0.4 and development branch require a framework implementing modern Xposed API 102. Enable the suggested MediaProvider and DownloadProvider scopes; the module app connects through the framework service and does not need a self-scope. Upstream 1.0.0 used the legacy API; verify framework support before upgrading.
 - After upgrading, restart the scoped processes or reboot. The app checks the injected API and module version; connecting to the framework alone does not mean the current hooks are running. Hot reloading is disabled.
 - MediaProvider is a private system component and vendor implementations vary. Unknown method signatures and internal API failures are handled fail-open, with the reason written to the Xposed log.
 - Scope boundaries: Android Photo Picker uses its own picker URI and grant flow rather than standard app MediaStore queries, and vendor-specific media providers such as Samsung `SecMediaProvider` (`secmedia`) serve separate authorities outside AOSP `MediaProvider`. Access handled exclusively by Photo Picker or `secmedia` is outside this module's filtering scope.

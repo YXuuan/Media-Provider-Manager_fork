@@ -234,33 +234,42 @@ class ManagerService : IManagerService.Stub() {
         val identityToken = Binder.clearCallingIdentity()
         try {
             val albums = LinkedHashSet<String>()
-            val cursor = context.contentResolver.query(
-                MediaStore.Files.getContentUri("external"),
-                arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.RELATIVE_PATH),
-                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (1, 2, 3, 4, 5, 6)",
-                null,
-                null,
-            ) ?: return emptyList()
-            cursor.use {
-                val dataIndex = it.getColumnIndex(MediaStore.Files.FileColumns.DATA)
-                val relativeIndex = it.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
-                val externalRoot = Environment.getExternalStorageDirectory().path
-                var scanned = 0
-                while (scanned < MAX_ALBUM_SCAN_ROWS && albums.size < MAX_ALBUM_COUNT && it.moveToNext()) {
-                    scanned++
-                    val data = if (dataIndex >= 0) it.getString(dataIndex) else null
-                    val parent = if (!data.isNullOrEmpty()) File(data).parent else null
-                    if (!parent.isNullOrEmpty()) {
-                        albums += FileUtils.normalizePath(parent)
-                        continue
+            val volumes = runCatching { MediaStore.getExternalVolumeNames(context) }
+                .getOrDefault(setOf(MediaStore.VOLUME_EXTERNAL_PRIMARY))
+            for (volume in volumes) {
+                val cursor = context.contentResolver.query(
+                    MediaStore.Files.getContentUri(volume),
+                    arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.RELATIVE_PATH),
+                    "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (1, 2, 3, 4, 5, 6)",
+                    null,
+                    null,
+                ) ?: continue
+                cursor.use {
+                    val dataIndex = it.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                    val relativeIndex = it.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                    val volumeRoot = if (volume == MediaStore.VOLUME_EXTERNAL_PRIMARY) {
+                        Environment.getExternalStorageDirectory().path
+                    } else {
+                        "/storage/$volume"
                     }
-                    val relative = if (relativeIndex >= 0) it.getString(relativeIndex) else null
-                    if (!relative.isNullOrEmpty()) {
-                        albums += FileUtils.normalizePath("$externalRoot/$relative")
+                    var scanned = 0
+                    while (scanned < MAX_ALBUM_SCAN_ROWS && albums.size < MAX_ALBUM_COUNT && it.moveToNext()) {
+                        scanned++
+                        val data = if (dataIndex >= 0) it.getString(dataIndex) else null
+                        val parent = if (!data.isNullOrEmpty()) File(data).parent else null
+                        if (!parent.isNullOrEmpty()) {
+                            albums += FileUtils.normalizePath(parent)
+                            continue
+                        }
+                        val relative = if (relativeIndex >= 0) it.getString(relativeIndex) else null
+                        if (!relative.isNullOrEmpty()) {
+                            albums += FileUtils.normalizePath("$volumeRoot/$relative")
+                        }
                     }
+                    L.d("ManagerService", "Volume $volume scanned $scanned rows")
                 }
             }
-            L.d("ManagerService", "Enumerated ${albums.size} media album paths")
+            L.d("ManagerService", "Enumerated ${albums.size} media album paths: ${albums.take(30)}")
             return albums.sorted()
         } catch (t: Throwable) {
             L.e("ManagerService", "Failed to enumerate media albums", t)
@@ -296,7 +305,7 @@ class ManagerService : IManagerService.Stub() {
          * the breaker off. Stored in the root preferences so it can be changed without a rebuild.
          */
         const val QUERY_RATE_LIMIT_KEY = "query_rate_limit_per_minute"
-        private const val MAX_ALBUM_SCAN_ROWS = 4000
+        private const val MAX_ALBUM_SCAN_ROWS = 200000
         private const val MAX_ALBUM_COUNT = 200
     }
 }

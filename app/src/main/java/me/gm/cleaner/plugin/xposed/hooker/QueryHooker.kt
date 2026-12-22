@@ -82,6 +82,7 @@ class QueryHooker(
     }
 
     private fun prepareQuery(param: Chain): PreparedQuery? {
+        if (service.isInternalQuery) return null
         if (param.args.size < 4 || param.isFuseThread || param.isSystemCallingPackage) return null
 
         val uri = param.args[0] as? Uri ?: return null

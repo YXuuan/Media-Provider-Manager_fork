@@ -29,6 +29,9 @@ sealed interface AppRoute {
         val packageNames: List<String>? = null,
         val permittedMediaTypes: List<String>? = null,
         val filterPaths: List<String>? = null,
+        val applyToAllApps: Boolean = false,
+        val albumMode: String? = null,
+        val albumPaths: List<String>? = null,
     ) : AppRoute
 
     @Serializable

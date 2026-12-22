@@ -18,7 +18,6 @@ package me.gm.cleaner.plugin.model
 
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
-import me.gm.cleaner.plugin.xposed.util.FileUtils
 import me.gm.cleaner.plugin.xposed.util.MimeUtils
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,9 +27,16 @@ data class Template(
     @field:SerializedName("apply_to_app") val applyToApp: List<String>?,
     @field:SerializedName("permitted_media_types") val permittedMediaTypes: List<Int>?,
     @field:SerializedName("filter_path") val filterPath: List<String>?,
+    /** When true, the template applies to every installed app and to apps installed later. */
+    @field:SerializedName("apply_to_all_apps") val applyToAllApps: Boolean = false,
+    /** "blacklist" hides selected albums; "whitelist" shows only selected albums; null disables album scope. */
+    @field:SerializedName("album_mode") val albumMode: String? = null,
+    @field:SerializedName("album_paths") val albumPaths: List<String>? = null,
 ) {
     companion object {
         val GSON: Gson = Gson()
+        const val ALBUM_MODE_BLACKLIST = "blacklist"
+        const val ALBUM_MODE_WHITELIST = "whitelist"
     }
 }
 
@@ -67,6 +73,16 @@ class Templates(json: String?) {
                 require(template.filterPath?.none { it.isBlank() } != false) {
                     "Filter path must not be blank"
                 }
+                require(
+                    template.albumMode == null ||
+                        template.albumMode == Template.ALBUM_MODE_BLACKLIST ||
+                        template.albumMode == Template.ALBUM_MODE_WHITELIST,
+                ) {
+                    "Unsupported album mode"
+                }
+                require(template.albumPaths?.none { it.isBlank() } != false) {
+                    "Album path must not be blank"
+                }
             }
             require(parsed.map { it.templateName }.distinct().size == parsed.size) {
                 "Template names must be unique"
@@ -86,7 +102,7 @@ class Templates(json: String?) {
         filteredCache[cacheKey]?.let { return it }
         val computed = _values.filter { template ->
             template.hookOperation.contains(operation) &&
-                template.applyToApp?.contains(packageName) == true
+                (template.applyToAllApps || template.applyToApp?.contains(packageName) == true)
         }
         // A bounded cache is enough: the key set is (operation x installed package), and dropping all
         // entries at the limit costs one extra filter pass per package instead of an O(n) queue walk
@@ -108,9 +124,7 @@ class Templates(json: String?) {
             .toSet()
         val mediaTypeRejected = mimeType != null && permittedTypes.isNotEmpty() &&
             MimeUtils.resolveMediaType(mimeType) !in permittedTypes
-        val pathRejected = data != null && templates.asSequence()
-            .flatMap { it.filterPath.orEmpty().asSequence() }
-            .any { FileUtils.contains(it, data) }
+        val pathRejected = data != null && !AlbumPolicy.isAllowed(data, templates)
         return mediaTypeRejected || pathRejected
     }
 }

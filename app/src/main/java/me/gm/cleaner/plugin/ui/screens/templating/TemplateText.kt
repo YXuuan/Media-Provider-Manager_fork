@@ -40,6 +40,23 @@ fun templateMediaTypeSummary(context: Context, template: Template): String? =
             )
         }
 
+fun albumModeLabel(context: Context, value: String?): String = when (value) {
+    Template.ALBUM_MODE_BLACKLIST -> context.getString(R.string.album_mode_blacklist)
+    Template.ALBUM_MODE_WHITELIST -> context.getString(R.string.album_mode_whitelist)
+    else -> context.getString(R.string.album_mode_none)
+}
+
+fun templateAlbumSummary(context: Context, template: Template): String? =
+    template.albumPaths
+        ?.takeIf { it.isNotEmpty() && template.albumMode != null }
+        ?.let {
+            context.getString(
+                R.string.album_mode_summary,
+                albumModeLabel(context, template.albumMode),
+                it.size,
+            )
+        }
+
 fun templateFilterPathSummary(context: Context, template: Template): String? =
     template.filterPath
         ?.takeIf { it.isNotEmpty() }

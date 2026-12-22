@@ -51,6 +51,7 @@ import me.gm.cleaner.plugin.ui.components.EmptyStateCard
 import me.gm.cleaner.plugin.ui.components.SecondaryTopBar
 import me.gm.cleaner.plugin.ui.components.SectionHeader
 import me.gm.cleaner.plugin.ui.module.BinderViewModel
+import me.gm.cleaner.plugin.ui.screens.templating.templateAlbumSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateFilterPathSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateMediaTypeSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateOperationSummary
@@ -71,7 +72,7 @@ fun TemplatesScreen(
     var isCleaning by remember { mutableStateOf(false) }
 
     val hasAssignedApps = remember(templates) {
-        templates.any { !it.applyToApp.isNullOrEmpty() }
+        templates.any { !it.applyToAllApps && !it.applyToApp.isNullOrEmpty() }
     }
     val installedPackageNames by produceState<Set<String>?>(
         initialValue = null,
@@ -97,6 +98,7 @@ fun TemplatesScreen(
     val uninstalledPackages = remember(templates, installedPackageNames) {
         val installed = installedPackageNames ?: return@remember emptySet<String>()
         templates.asSequence()
+            .filterNot { it.applyToAllApps }
             .flatMap { it.applyToApp.orEmpty().asSequence() }
             .filter { it !in installed }
             .toSet()
@@ -168,11 +170,15 @@ fun TemplatesScreen(
                                                 runCatching {
                                                     binderViewModel.updateTemplates { current ->
                                                         current.map { template ->
-                                                            val filtered = template.applyToApp
-                                                                ?.filterNot { it in orphans }
-                                                            template.copy(
-                                                                applyToApp = filtered?.ifEmpty { null },
-                                                            )
+                                                            if (template.applyToAllApps) {
+                                                                template
+                                                            } else {
+                                                                val filtered = template.applyToApp
+                                                                    ?.filterNot { it in orphans }
+                                                                template.copy(
+                                                                    applyToApp = filtered?.ifEmpty { null },
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -249,6 +255,7 @@ private fun TemplateItem(
     val appliedAppCount = template.applyToApp.orEmpty().size
     val operationSummary = templateOperationSummary(context, template)
     val mediaTypeSummary = templateMediaTypeSummary(context, template)
+    val albumSummary = templateAlbumSummary(context, template)
     val filterPathSummary = templateFilterPathSummary(context, template)
     Card(
         modifier = Modifier
@@ -269,11 +276,23 @@ private fun TemplateItem(
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 Text(
-                    text = stringResource(R.string.applied_app_count, appliedAppCount),
+                    text = if (template.applyToAllApps) {
+                        stringResource(R.string.all_apps_scope)
+                    } else {
+                        stringResource(R.string.applied_app_count, appliedAppCount)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                albumSummary?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Text(
                     text = operationSummary,
                     style = MaterialTheme.typography.bodyMedium,

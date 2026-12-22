@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +90,7 @@ import me.gm.cleaner.plugin.ui.module.BinderViewModel
 import me.gm.cleaner.plugin.ui.screens.templating.hookOperationLabel
 import me.gm.cleaner.plugin.ui.screens.templating.mediaTypeLabel
 import me.gm.cleaner.plugin.util.collatorComparator
+import java.io.File
 
 private const val MEDIA_TYPE_PLAYLIST = 4
 
@@ -119,6 +121,9 @@ fun CreateTemplateScreen(
     packageNames: List<String>?,
     permittedMediaTypes: List<String>?,
     filterPaths: List<String>?,
+    applyToAllApps: Boolean = false,
+    albumMode: String? = null,
+    albumPaths: List<String>? = null,
     onNavigateBack: () -> Unit,
     binderViewModel: BinderViewModel,
 ) {
@@ -130,14 +135,22 @@ fun CreateTemplateScreen(
     val initialPackageNames = packageNames?.distinct().orEmpty()
     val initialMediaTypes = permittedMediaTypes?.mapNotNull { it.toIntOrNull() }.orEmpty()
     val initialPaths = filterPaths?.distinct().orEmpty()
+    val initialAlbumMode = albumMode.takeIf {
+        it == Template.ALBUM_MODE_BLACKLIST || it == Template.ALBUM_MODE_WHITELIST
+    }
+    val initialAlbumPaths = albumPaths?.distinct().orEmpty()
     var name by rememberSaveable { mutableStateOf(templateName.orEmpty()) }
     var selectedOperations by rememberSaveable { mutableStateOf(initialOperations) }
     var selectedPackageNames by rememberSaveable { mutableStateOf(initialPackageNames) }
     var selectedMediaTypes by rememberSaveable { mutableStateOf(initialMediaTypes) }
     var selectedFilterPaths by rememberSaveable { mutableStateOf(initialPaths) }
+    var selectedApplyToAllApps by rememberSaveable { mutableStateOf(applyToAllApps) }
+    var selectedAlbumMode by rememberSaveable { mutableStateOf<String?>(initialAlbumMode) }
+    var selectedAlbumPaths by rememberSaveable { mutableStateOf(initialAlbumPaths) }
     var isSaving by remember { mutableStateOf(false) }
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     var showAppPickerDialog by rememberSaveable { mutableStateOf(false) }
+    var showAlbumPickerDialog by rememberSaveable { mutableStateOf(false) }
     var pathEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pathInput by rememberSaveable { mutableStateOf("") }
@@ -147,12 +160,14 @@ fun CreateTemplateScreen(
     LaunchedEffect(errorMessage) {
         errorMessage?.let { snackbarHostState.showSnackbar(it) }
     }
-    val appsChanged = selectedPackageNames.toSet() != initialPackageNames.toSet()
     val hasChanges = name != templateName.orEmpty() ||
         selectedOperations.toSet() != initialOperations.toSet() ||
-        appsChanged ||
+        selectedPackageNames.toSet() != initialPackageNames.toSet() ||
         selectedMediaTypes.toSet() != initialMediaTypes.toSet() ||
-        selectedFilterPaths != initialPaths
+        selectedFilterPaths != initialPaths ||
+        selectedApplyToAllApps != applyToAllApps ||
+        selectedAlbumMode != initialAlbumMode ||
+        selectedAlbumPaths != initialAlbumPaths
     val requestBack: () -> Unit = {
         if (!isSaving) {
             if (hasChanges) showDiscardDialog = true else onNavigateBack()
@@ -179,13 +194,21 @@ fun CreateTemplateScreen(
             errorResource = R.string.template_save_validation
             return
         }
+        if (!selectedApplyToAllApps && selectedPackageNames.isEmpty()) {
+            errorResource = R.string.template_save_apps_validation
+            return
+        }
         val normalizedApps = selectedPackageNames.ifEmpty { null }
+        val normalizedAlbumPaths = selectedAlbumPaths.distinct().ifEmpty { null }
         val draft = Template(
             templateName = name.trim(),
             hookOperation = selectedOperations,
-            applyToApp = normalizedApps,
+            applyToApp = if (selectedApplyToAllApps) null else normalizedApps,
             permittedMediaTypes = selectedMediaTypes.ifEmpty { null },
             filterPath = selectedFilterPaths.ifEmpty { null },
+            applyToAllApps = selectedApplyToAllApps,
+            albumMode = selectedAlbumMode.takeIf { normalizedAlbumPaths != null },
+            albumPaths = normalizedAlbumPaths,
         )
         isSaving = true
         errorResource = null
@@ -193,19 +216,7 @@ fun CreateTemplateScreen(
             try {
                 withContext(Dispatchers.IO) {
                     binderViewModel.updateTemplates { existing ->
-                        val saved = TemplateEditor.save(existing, originalTemplateName, draft)
-                        if (originalTemplateName != null && appsChanged) {
-                            val targetName = draft.templateName
-                            saved.map { template ->
-                                if (template.templateName == targetName) {
-                                    template.copy(applyToApp = normalizedApps)
-                                } else {
-                                    template
-                                }
-                            }
-                        } else {
-                            saved
-                        }
+                        TemplateEditor.save(existing, originalTemplateName, draft)
                     }
                 }
                 onNavigateBack()
@@ -251,7 +262,11 @@ fun CreateTemplateScreen(
         ) {
             errorResource?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             Text(
-                stringResource(R.string.template_scope_hint, selectedPackageNames.size),
+                if (selectedApplyToAllApps) {
+                    stringResource(R.string.template_scope_hint_all)
+                } else {
+                    stringResource(R.string.template_scope_hint, selectedPackageNames.size)
+                },
                 style = MaterialTheme.typography.bodySmall,
             )
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -274,7 +289,9 @@ fun CreateTemplateScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = !isSaving) { showAppPickerDialog = true }
+                            .clickable(enabled = !isSaving && !selectedApplyToAllApps) {
+                                showAppPickerDialog = true
+                            }
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -290,7 +307,11 @@ fun CreateTemplateScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                             )
                             Text(
-                                text = stringResource(R.string.apps_selected_count, selectedPackageNames.size),
+                                text = if (selectedApplyToAllApps) {
+                                    stringResource(R.string.all_apps_scope)
+                                } else {
+                                    stringResource(R.string.apps_selected_count, selectedPackageNames.size)
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -301,6 +322,76 @@ fun CreateTemplateScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    TemplateToggleRow(
+                        enabled = !isSaving,
+                        checked = selectedApplyToAllApps,
+                        label = stringResource(R.string.apply_to_all_apps),
+                        supporting = stringResource(R.string.apply_to_all_apps_summary),
+                        onClick = { selectedApplyToAllApps = !selectedApplyToAllApps },
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionHeader(
+                    title = stringResource(R.string.album_visibility_title),
+                    supporting = stringResource(R.string.album_scope_hint),
+                )
+                PreferenceGroup {
+                    val albumModes = listOf(
+                        null to R.string.album_mode_none,
+                        Template.ALBUM_MODE_BLACKLIST to R.string.album_mode_blacklist,
+                        Template.ALBUM_MODE_WHITELIST to R.string.album_mode_whitelist,
+                    )
+                    albumModes.forEachIndexed { index, (mode, labelRes) ->
+                        TemplateToggleRow(
+                            enabled = !isSaving,
+                            checked = selectedAlbumMode == mode,
+                            label = stringResource(labelRes),
+                            onClick = {
+                                selectedAlbumMode = mode
+                                if (mode == null) selectedAlbumPaths = emptyList()
+                            },
+                        )
+                        if (index != albumModes.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        }
+                    }
+                    if (selectedAlbumMode != null) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isSaving) { showAlbumPickerDialog = true }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.PhotoLibrary,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.select_albums),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = stringResource(R.string.albums_selected_count, selectedAlbumPaths.size),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -402,6 +493,18 @@ fun CreateTemplateScreen(
             onConfirm = { updated ->
                 selectedPackageNames = updated.sorted()
                 showAppPickerDialog = false
+            },
+        )
+    }
+
+    if (showAlbumPickerDialog) {
+        AlbumPickerDialog(
+            binderViewModel = binderViewModel,
+            initialSelection = selectedAlbumPaths.toSet(),
+            onDismiss = { showAlbumPickerDialog = false },
+            onConfirm = { updated ->
+                selectedAlbumPaths = updated.sorted()
+                showAlbumPickerDialog = false
             },
         )
     }
@@ -552,6 +655,20 @@ private fun TargetAppPickerDialog(
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = allApps != null,
+                        onClick = {
+                            draftSelection = allApps.orEmpty().map { it.packageName }.toSet() + draftSelection
+                        },
+                    ) { Text(stringResource(R.string.select_all)) }
+                    TextButton(onClick = { draftSelection = emptySet() }) {
+                        Text(stringResource(R.string.clear_selection))
+                    }
+                }
                 when {
                     allApps == null -> {
                         Box(
@@ -649,6 +766,164 @@ private fun TargetAppPickerDialog(
 }
 
 @Composable
+private fun AlbumPickerDialog(
+    binderViewModel: BinderViewModel,
+    initialSelection: Set<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (Set<String>) -> Unit,
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var draftSelection by remember(initialSelection) { mutableStateOf(initialSelection) }
+    var manualPath by remember { mutableStateOf("") }
+
+    val albums by produceState<List<String>?>(initialValue = null, key1 = binderViewModel) {
+        value = withContext(Dispatchers.IO) { binderViewModel.getMediaAlbumPaths() }
+    }
+    val knownAlbums = remember(albums, draftSelection) {
+        (albums.orEmpty() + draftSelection).distinct().sortedWith(collatorComparator { it })
+    }
+    val filteredAlbums = remember(knownAlbums, searchQuery) {
+        val query = searchQuery.trim()
+        knownAlbums.filter { path -> query.isEmpty() || path.contains(query, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.select_albums)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = albums != null,
+                        onClick = { draftSelection = knownAlbums.toSet() },
+                    ) { Text(stringResource(R.string.select_all)) }
+                    TextButton(onClick = { draftSelection = emptySet() }) {
+                        Text(stringResource(R.string.clear_selection))
+                    }
+                }
+                when {
+                    albums == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 160.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+
+                    filteredAlbums.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 120.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_albums_found),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp),
+                        ) {
+                            items(filteredAlbums, key = { it }) { path ->
+                                val selected = path in draftSelection
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            draftSelection = if (selected) {
+                                                draftSelection - path
+                                            } else {
+                                                draftSelection + path
+                                            }
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(checked = selected, onCheckedChange = null)
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = path.substringAfterLast('/').ifBlank { path },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = path,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = manualPath,
+                        onValueChange = { manualPath = it },
+                        label = { Text(stringResource(R.string.add_album_path)) },
+                        placeholder = { Text(stringResource(R.string.album_path_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        isError = manualPath.isNotEmpty() && !manualPath.startsWith("/"),
+                    )
+                    TextButton(
+                        enabled = manualPath.trim().startsWith("/"),
+                        onClick = {
+                            val normalized = File(manualPath.trim()).normalize().path
+                                .trimEnd(File.separatorChar).ifEmpty { "/" }
+                            draftSelection = draftSelection + normalized
+                            manualPath = ""
+                        },
+                    ) { Text(stringResource(R.string.add_path)) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(draftSelection) }) {
+                Text(stringResource(R.string.confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
 private fun PathPickerRow(
     title: String,
     onClick: () -> Unit,
@@ -711,6 +986,7 @@ private fun TemplateToggleRow(
     enabled: Boolean,
     checked: Boolean,
     label: String,
+    supporting: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -725,11 +1001,20 @@ private fun TemplateToggleRow(
             checked = checked,
             onCheckedChange = null,
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Column(modifier = Modifier.padding(start = 8.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (supporting != null) {
+                Text(
+                    text = supporting,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 

@@ -149,4 +149,25 @@
     <string name="record_no_details">僅記錄呼叫資訊，未採集明細。</string>
     <string name="record_sample_time">明細採樣於 %1$s</string>
     <string name="record_details_truncated">明細限制為 16 項 / 8 KiB；長路徑可能縮短，已停用複製。</string>
+
+    <!-- 模板作用域與相簿 -->
+    <string name="apply_to_all_apps">套用至所有應用程式</string>
+    <string name="apply_to_all_apps_summary">包含之後新安裝的應用程式</string>
+    <string name="all_apps_scope">所有應用程式（含後續新增）</string>
+    <string name="select_all">全選</string>
+    <string name="clear_selection">清空</string>
+    <string name="album_visibility_title">相簿可見範圍</string>
+    <string name="album_mode_none">不限制</string>
+    <string name="album_mode_blacklist">黑名單（勾選相簿不可見）</string>
+    <string name="album_mode_whitelist">白名單（僅勾選相簿可見）</string>
+    <string name="album_scope_hint">黑名單會隱藏勾選的相簿；白名單僅顯示勾選的相簿。路徑過濾仍單獨生效。</string>
+    <string name="select_albums">選擇相簿</string>
+    <string name="albums_selected_count">已選擇 %d 個相簿</string>
+    <string name="loading_albums">正在取得現有相簿…</string>
+    <string name="no_albums_found">找不到相簿，請先產生媒體檔案或手動新增相簿路徑。</string>
+    <string name="add_album_path">新增相簿路徑</string>
+    <string name="album_path_hint">相簿目錄的絕對路徑</string>
+    <string name="template_scope_hint_all">套用至所有應用程式，包含之後新安裝的應用程式。點選儲存後生效。</string>
+    <string name="template_save_apps_validation">請至少選擇一個應用程式，或開啟「套用至所有應用程式」</string>
+    <string name="album_mode_summary">%1$s · %2$d 個相簿</string>
 </resources>

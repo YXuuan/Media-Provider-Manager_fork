@@ -7,11 +7,24 @@ class TemplateEditorTest {
     private fun template(name: String) = Template(name, listOf("query"), listOf("example.app"), null, null)
 
     @Test
-    fun renameReplacesOnlyTheOriginalAndPreservesCurrentAssignments() {
+    fun renameReplacesOnlyTheOriginalAndKeepsDraftAssignments() {
         val current = template("old").copy(applyToApp = listOf("new.assignment"))
         val other = template("unrelated")
-        val result = TemplateEditor.save(listOf(current, other), "old", template("renamed"))
-        assertEquals(listOf(current.copy(templateName = "renamed"), other), result)
+        val draft = template("renamed").copy(applyToApp = listOf("a.app", "b.app"))
+        val result = TemplateEditor.save(listOf(current, other), "old", draft)
+        assertEquals(listOf(draft, other), result)
+    }
+
+    @Test
+    fun editCanApplyToAllApps() {
+        val current = template("old")
+        val draft = current.copy(templateName = "global", applyToApp = null, applyToAllApps = true)
+        assertEquals(listOf(draft), TemplateEditor.save(listOf(current), "old", draft))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsTemplateWithoutAnyTargetApps() {
+        TemplateEditor.save(emptyList(), null, template("none").copy(applyToApp = null))
     }
 
     @Test(expected = TemplateEditor.NameConflict::class)

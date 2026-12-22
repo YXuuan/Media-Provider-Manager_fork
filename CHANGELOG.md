@@ -1,5 +1,20 @@
 # 更新日志 / Changelog
 
+## 1.0.1 — 2026-12-22
+
+本 fork 的首个正式版，基于现代 libxposed API 102 的 `1.1.0-dev` 代码，版本号定为 `1.0.1` 并新增以下能力：
+
+- **模板应用范围**：模板编辑器支持多选应用与「全选所有应用」批量操作；新增「应用到所有应用」开关，勾选后对当前及后续新安装的所有应用自动生效，修复编辑模板时应用绑定被旧值覆盖的问题。
+- **相册可见范围**：自动从 MediaProvider 读取设备已有相册目录供勾选，支持手动补充相册路径；支持黑名单（勾选相册不可见）与白名单（仅勾选相册可见），在查询 SQL、插入拦截与诊断采样中统一生效。白名单在缺少 `_data` 列的媒体表上采用保守拦截。
+- **CI 与发布**：GitHub Actions 同时构建 Debug 与 Release APK（Debug 保留完整调试日志），校验现代 Xposed 打包并发布到 GitHub Release `v1.0.1`。未配置签名 Secrets 时，Release APK 使用标准 Android debug 密钥签名以保证可直接安装；配置签名 Secrets 后自动改用正式签名。
+- 向下兼容既有规则 JSON：新增字段缺省时保持原行为；`apply_to_all_apps` 缺省为 false，`album_mode` 缺省为 null。
+
+First formal release of this fork, based on the modern libxposed API 102 development branch:
+
+- Template app scope: batch Select all in the app picker and an Apply-to-all-apps switch that automatically covers newly installed apps; fixed app assignments being overwritten on edit.
+- Album visibility: automatic discovery of existing media albums from MediaProvider, manual album path entry, and blacklist/whitelist modes enforced consistently in SQL query filtering, insert interception, and diagnostic sampling.
+- CI & release: GitHub Actions builds both Debug (full debug logging) and Release APKs, verifies modern Xposed packaging, and publishes them to GitHub Release `v1.0.1`. Without signing secrets the Release APK is signed with the standard Android debug key so it remains installable.
+
 ## 1.1.0-dev — 未发布 / Unreleased
 
 - 迁移到现代 libxposed API 102.0.0，最低与目标 Xposed API 均为 102；需要支持 API 102 的框架。

@@ -104,6 +104,9 @@ fun AppNavHost(
                             packageNames = template.applyToApp,
                             permittedMediaTypes = template.permittedMediaTypes?.map { it.toString() },
                             filterPaths = template.filterPath,
+                            applyToAllApps = template.applyToAllApps,
+                            albumMode = template.albumMode,
+                            albumPaths = template.albumPaths,
                         )
                     )
                 },
@@ -175,6 +178,9 @@ fun AppNavHost(
                             packageNames = template.applyToApp,
                             permittedMediaTypes = template.permittedMediaTypes?.map { it.toString() },
                             filterPaths = template.filterPath,
+                            applyToAllApps = template.applyToAllApps,
+                            albumMode = template.albumMode,
+                            albumPaths = template.albumPaths,
                         )
                     )
                 },
@@ -189,6 +195,9 @@ fun AppNavHost(
                 packageNames = route.packageNames,
                 permittedMediaTypes = route.permittedMediaTypes,
                 filterPaths = route.filterPaths,
+                applyToAllApps = route.applyToAllApps,
+                albumMode = route.albumMode,
+                albumPaths = route.albumPaths,
                 onNavigateBack = { navController.popBackStack() },
                 binderViewModel = binderViewModel,
             )

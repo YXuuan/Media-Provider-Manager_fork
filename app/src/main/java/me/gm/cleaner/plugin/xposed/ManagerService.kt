@@ -20,8 +20,12 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.res.Resources
 import android.os.*
+import android.provider.MediaStore
 import androidx.room.Room
+import me.gm.cleaner.plugin.util.L
+import me.gm.cleaner.plugin.xposed.util.FileUtils
 import me.gm.cleaner.plugin.xposed.util.Reflection
+import java.io.File
 import me.gm.cleaner.plugin.BuildConfig
 import me.gm.cleaner.plugin.IManagerService
 import me.gm.cleaner.plugin.IMediaChangeObserver
@@ -55,6 +59,10 @@ class ManagerService : IManagerService.Stub() {
 
     @Volatile
     private var appUid: Int = -1
+
+    /** Marks MediaProvider queries issued by this service itself so hooks leave them untouched. */
+    private val internalQuery = ThreadLocal.withInitial { false }
+    val isInternalQuery: Boolean get() = internalQuery.get() == true
 
     private var recordWriter: RecordWriter? = null
     val recordingEnabled: Boolean get() = recordWriter?.enabled == true
@@ -219,6 +227,48 @@ class ManagerService : IManagerService.Stub() {
         observers.unregister(observer)
     }
 
+    /** Enumerates existing media album directories from MediaProvider without client storage permissions. */
+    override fun getMediaAlbumPaths(): List<String> {
+        enforceCallerPermission()
+        internalQuery.set(true)
+        try {
+            val albums = LinkedHashSet<String>()
+            val cursor = context.contentResolver.query(
+                MediaStore.Files.getContentUri("external"),
+                arrayOf(MediaStore.Files.FileColumns.DATA, MediaStore.Files.FileColumns.RELATIVE_PATH),
+                "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (1, 2, 3, 4, 5, 6)",
+                null,
+                null,
+            ) ?: return emptyList()
+            cursor.use {
+                val dataIndex = it.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+                val relativeIndex = it.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                val externalRoot = Environment.getExternalStorageDirectory().path
+                var scanned = 0
+                while (scanned < MAX_ALBUM_SCAN_ROWS && albums.size < MAX_ALBUM_COUNT && it.moveToNext()) {
+                    scanned++
+                    val data = if (dataIndex >= 0) it.getString(dataIndex) else null
+                    val parent = if (!data.isNullOrEmpty()) File(data).parent else null
+                    if (!parent.isNullOrEmpty()) {
+                        albums += FileUtils.normalizePath(parent)
+                        continue
+                    }
+                    val relative = if (relativeIndex >= 0) it.getString(relativeIndex) else null
+                    if (!relative.isNullOrEmpty()) {
+                        albums += FileUtils.normalizePath("$externalRoot/$relative")
+                    }
+                }
+            }
+            L.d("ManagerService", "Enumerated ${albums.size} media album paths")
+            return albums.sorted()
+        } catch (t: Throwable) {
+            L.e("ManagerService", "Failed to enumerate media albums", t)
+            return emptyList()
+        } finally {
+            internalQuery.remove()
+        }
+    }
+
     fun dispatchMediaChange() { recordWriter?.signalChange() }
 
     private fun dispatchMediaChangeInternal() {
@@ -244,5 +294,7 @@ class ManagerService : IManagerService.Stub() {
          * the breaker off. Stored in the root preferences so it can be changed without a rebuild.
          */
         const val QUERY_RATE_LIMIT_KEY = "query_rate_limit_per_minute"
+        private const val MAX_ALBUM_SCAN_ROWS = 4000
+        private const val MAX_ALBUM_COUNT = 200
     }
 }

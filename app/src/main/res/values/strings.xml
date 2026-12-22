@@ -160,4 +160,25 @@
     <string name="record_no_details">Call metadata only; details were not collected.</string>
     <string name="record_sample_time">Sample taken at %1$s</string>
     <string name="record_details_truncated">Details limited to 16 items / 8 KiB; long paths may be shortened and cannot be copied.</string>
+
+    <!-- Template scope and albums -->
+    <string name="apply_to_all_apps">Apply to all apps</string>
+    <string name="apply_to_all_apps_summary">Including apps installed later</string>
+    <string name="all_apps_scope">All apps (including future installs)</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_selection">Clear</string>
+    <string name="album_visibility_title">Album visibility</string>
+    <string name="album_mode_none">Unrestricted</string>
+    <string name="album_mode_blacklist">Blacklist: checked albums are hidden</string>
+    <string name="album_mode_whitelist">Whitelist: only checked albums are visible</string>
+    <string name="album_scope_hint">Blacklist hides the checked albums; whitelist shows only the checked albums. Path filters still apply.</string>
+    <string name="select_albums">Select albums</string>
+    <string name="albums_selected_count">%d album(s) selected</string>
+    <string name="loading_albums">Loading existing albums…</string>
+    <string name="no_albums_found">No albums found. Add a path manually or scan media first.</string>
+    <string name="add_album_path">Add album path</string>
+    <string name="album_path_hint">Absolute directory path</string>
+    <string name="template_scope_hint_all">Applies to all apps, including those installed later. Save to apply changes.</string>
+    <string name="template_save_apps_validation">Select at least one app or enable Apply to all apps</string>
+    <string name="album_mode_summary">%1$s · %2$d album(s)</string>
 </resources>

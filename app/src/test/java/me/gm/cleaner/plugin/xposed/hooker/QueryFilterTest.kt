@@ -297,14 +297,80 @@ class QueryFilterTest {
         )
     }
 
+    @Test
+    fun whitelistAllowsOnlySelectedAlbumsAndUnionsAcrossTemplates() {
+        val camera = template(
+            albumMode = Template.ALBUM_MODE_WHITELIST,
+            albumPaths = listOf("/storage/emulated/0/DCIM/Camera"),
+        )
+        val screenshots = template(
+            albumMode = Template.ALBUM_MODE_WHITELIST,
+            albumPaths = listOf("/storage/emulated/0/Pictures/Screenshots"),
+        )
+        val filter = QueryFilter.build(listOf(camera, screenshots), MediaTables.IMAGES_MEDIA)!!
+
+        assertTrue(filter.clause.contains("LOWER(_data) = LOWER(?)"))
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/DCIM/Camera",
+                "/storage/emulated/0/DCIM/Camera/%",
+                "/storage/emulated/0/Pictures/Screenshots",
+                "/storage/emulated/0/Pictures/Screenshots/%",
+            ),
+            filter.arguments,
+        )
+        assertFalse(QueryFilter.rejectsSample(listOf(camera, screenshots), MediaTables.FILES,
+            "/storage/emulated/0/DCIM/Camera/a.jpg", "image/jpeg", 1))
+        assertFalse(QueryFilter.rejectsSample(listOf(camera, screenshots), MediaTables.FILES,
+            "/storage/emulated/0/Pictures/Screenshots/a.jpg", "image/jpeg", 1))
+        assertTrue(QueryFilter.rejectsSample(listOf(camera, screenshots), MediaTables.FILES,
+            "/storage/emulated/0/Pictures/Private/a.jpg", "image/jpeg", 1))
+        assertTrue(QueryFilter.blocksFixedImageTable(listOf(camera)))
+    }
+
+    @Test
+    fun blacklistAlbumHidesSelectedDirectoryAndItsChildren() {
+        val rule = template(
+            albumMode = Template.ALBUM_MODE_BLACKLIST,
+            albumPaths = listOf("/storage/emulated/0/Pictures/Private"),
+        )
+        val filter = QueryFilter.build(listOf(rule), MediaTables.FILES)!!
+        assertEquals(
+            listOf(
+                "/storage/emulated/0/Pictures/Private",
+                "/storage/emulated/0/Pictures/Private/%",
+            ),
+            filter.arguments,
+        )
+        assertTrue(QueryFilter.rejectsSample(listOf(rule), MediaTables.FILES,
+            "/storage/emulated/0/Pictures/Private/nested/a.jpg", null, null))
+        assertFalse(QueryFilter.rejectsSample(listOf(rule), MediaTables.FILES,
+            "/storage/emulated/0/Pictures/Private2/a.jpg", null, null))
+        assertFalse(QueryFilter.blocksFixedImageTable(listOf(rule)))
+    }
+
+    @Test
+    fun whitelistFailsClosedOnTablesWithoutDataColumn() {
+        val rule = template(
+            albumMode = Template.ALBUM_MODE_WHITELIST,
+            albumPaths = listOf("/storage/emulated/0/DCIM/Camera"),
+        )
+        assertEquals("0", QueryFilter.build(listOf(rule), MediaTables.IMAGES_THUMBNAILS)!!.clause)
+        assertTrue(QueryFilter.rejectsSample(listOf(rule), MediaTables.IMAGES_THUMBNAILS, null, null, null))
+    }
+
     private fun template(
         permittedMediaTypes: List<Int>? = null,
         filterPath: List<String>? = null,
+        albumMode: String? = null,
+        albumPaths: List<String>? = null,
     ) = Template(
         templateName = "test",
         hookOperation = listOf("query"),
         applyToApp = listOf("com.example.app"),
         permittedMediaTypes = permittedMediaTypes,
         filterPath = filterPath,
+        albumMode = albumMode,
+        albumPaths = albumPaths,
     )
 }

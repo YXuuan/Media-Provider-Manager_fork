@@ -18,7 +18,7 @@ android {
         minSdk 29
         targetSdk = 36
         versionCode gitCommitCount
-        versionName '1.1.0-dev'
+        versionName '1.0.1'
         buildConfigField 'int', 'XPOSED_API_VERSION', '102'
         testInstrumentationRunner providers.gradleProperty('testRunner').getOrElse('me.gm.cleaner.plugin.Api102Instrumentation')
         multiDexEnabled false
@@ -46,6 +46,9 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (System.getenv("SIGNING_KEY_STORE")) {
                 signingConfig signingConfigs.release
+            } else {
+                // No signing secrets in CI: use the standard Android debug key so the APK is installable.
+                signingConfig signingConfigs.debug
             }
         }
     }

@@ -69,6 +69,7 @@ import me.gm.cleaner.plugin.ui.components.EmptyStateCard
 import me.gm.cleaner.plugin.ui.components.SecondaryTopBar
 import me.gm.cleaner.plugin.ui.components.SectionHeader
 import me.gm.cleaner.plugin.ui.module.BinderViewModel
+import me.gm.cleaner.plugin.ui.screens.templating.templateAlbumSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateFilterPathSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateMediaTypeSummary
 import me.gm.cleaner.plugin.ui.screens.templating.templateOperationSummary
@@ -94,8 +95,8 @@ fun AppDetailScreen(
     onEditTemplate: (Template) -> Unit,
     binderViewModel: BinderViewModel,
 ) {
-    val appTemplates = templates.filter { packageName in (it.applyToApp ?: emptyList()) }
-    val availableTemplates = templates.filter { packageName !in (it.applyToApp ?: emptyList()) }
+    val appTemplates = templates.filter { it.applyToAllApps || packageName in it.applyToApp.orEmpty() }
+    val availableTemplates = templates.filter { !it.applyToAllApps && packageName !in it.applyToApp.orEmpty() }
     val scope = rememberCoroutineScope()
     val overview by produceState<AppDetailOverview?>(
         initialValue = null,
@@ -251,7 +252,7 @@ private fun updateTemplateApplyToApp(
     runCatching {
         binderViewModel.updateTemplates { current ->
             current.map { template ->
-                if (template.templateName != templateName) {
+                if (template.templateName != templateName || template.applyToAllApps) {
                     template
                 } else {
                     val currentPackages = template.applyToApp?.toMutableList() ?: mutableListOf()
@@ -351,6 +352,7 @@ private fun AppliedTemplateCard(
     onRemove: () -> Unit,
 ) {
     val context = LocalContext.current
+    val albumSummary = templateAlbumSummary(context, template)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -368,6 +370,14 @@ private fun AppliedTemplateCard(
                     text = template.templateName,
                     style = MaterialTheme.typography.bodyLarge,
                 )
+                if (template.applyToAllApps) {
+                    Text(
+                        text = stringResource(R.string.all_apps_scope),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Text(
                     text = templateOperationSummary(context, template),
                     style = MaterialTheme.typography.bodyMedium,
@@ -377,6 +387,16 @@ private fun AppliedTemplateCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 templateMediaTypeSummary(context, template)?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                albumSummary?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodySmall,
@@ -397,12 +417,14 @@ private fun AppliedTemplateCard(
                     )
                 }
             }
-            IconButton(onClick = onRemove) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.remove_from_template),
-                    tint = MaterialTheme.colorScheme.error,
-                )
+            if (!template.applyToAllApps) {
+                IconButton(onClick = onRemove) {
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.remove_from_template),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }

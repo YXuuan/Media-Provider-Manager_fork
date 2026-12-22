@@ -17,9 +17,9 @@
 package me.gm.cleaner.plugin.xposed.hooker
 
 import android.provider.MediaStore.Files.FileColumns
+import me.gm.cleaner.plugin.model.AlbumPolicy
 import me.gm.cleaner.plugin.model.Template
 import me.gm.cleaner.plugin.xposed.util.FileUtils
-import java.util.Locale
 
 internal data class SqlSelection(
     val clause: String,
@@ -54,21 +54,32 @@ internal object QueryFilter {
         }
 
         if (capabilities.hasDataColumn) {
-            templates.asSequence()
-                .flatMap { it.filterPath.orEmpty().asSequence() }
-                .distinct()
-                .forEach { path ->
-                    val normalizedPath = FileUtils.normalizePath(path)
-                    clauses += "(${FileColumns.DATA} IS NULL OR " +
-                        "(LOWER(${FileColumns.DATA}) != LOWER(?) AND " +
-                        "LOWER(${FileColumns.DATA}) NOT LIKE LOWER(?) ESCAPE '\\'))"
-                    arguments += normalizedPath
-                    arguments += if (normalizedPath == "/") {
-                        "/%"
-                    } else {
-                        escapeLike(normalizedPath) + "/%"
-                    }
+            AlbumPolicy.blacklistPaths(templates).forEach { path ->
+                val normalizedPath = FileUtils.normalizePath(path)
+                clauses += "(${FileColumns.DATA} IS NULL OR " +
+                    "(LOWER(${FileColumns.DATA}) != LOWER(?) AND " +
+                    "LOWER(${FileColumns.DATA}) NOT LIKE LOWER(?) ESCAPE '\\'))"
+                arguments += normalizedPath
+                arguments += if (normalizedPath == "/") {
+                    "/%"
+                } else {
+                    escapeLike(normalizedPath) + "/%"
                 }
+            }
+
+            val whitelist = AlbumPolicy.whitelistPaths(templates)
+            if (whitelist.isNotEmpty()) {
+                val predicates = whitelist.map { normalizedPath ->
+                    val pattern = if (normalizedPath == "/") "/%" else escapeLike(normalizedPath) + "/%"
+                    "(LOWER(${FileColumns.DATA}) = LOWER(?) OR " +
+                        "LOWER(${FileColumns.DATA}) LIKE LOWER(?) ESCAPE '\\')" to listOf(normalizedPath, pattern)
+                }
+                clauses += "(${FileColumns.DATA} IS NULL OR (${predicates.joinToString(" OR ") { it.first }}))"
+                arguments += predicates.flatMap { it.second }
+            }
+        } else if (AlbumPolicy.hasWhitelist(templates)) {
+            // Tables without a data column cannot evaluate album paths; fail closed for a whitelist.
+            clauses += "0"
         }
 
         return clauses.takeIf { it.isNotEmpty() }
@@ -103,7 +114,8 @@ internal object QueryFilter {
 
     fun blocksFixedImageTable(templates: List<Template>): Boolean {
         val permittedTypes = restrictedPermittedTypes(templates)
-        return permittedTypes.isNotEmpty() && MEDIA_TYPE_IMAGE !in permittedTypes
+        return (permittedTypes.isNotEmpty() && MEDIA_TYPE_IMAGE !in permittedTypes) ||
+            AlbumPolicy.hasWhitelist(templates)
     }
 
     fun hasMimeTypeColumn(table: Int): Boolean = capabilitiesFor(table)?.hasMimeTypeColumn == true
@@ -119,12 +131,10 @@ internal object QueryFilter {
             MediaTypeStrategy.FIXED -> capabilities.fixedMediaType !in permitted
             MediaTypeStrategy.UNSUPPORTED -> false
         }
-        val pathRejected = capabilities.hasDataColumn && data != null && templates.any { template ->
-            template.filterPath.orEmpty().any { parent ->
-                val normalized = FileUtils.normalizePath(parent).lowercase(Locale.ROOT)
-                val child = data.lowercase(Locale.ROOT)
-                child == normalized || child.startsWith(if (normalized == "/") "/" else "$normalized/")
-            }
+        val pathRejected = when {
+            !capabilities.hasDataColumn -> AlbumPolicy.hasWhitelist(templates)
+            data != null -> !AlbumPolicy.isAllowed(data, templates)
+            else -> false
         }
         return typeRejected || pathRejected
     }

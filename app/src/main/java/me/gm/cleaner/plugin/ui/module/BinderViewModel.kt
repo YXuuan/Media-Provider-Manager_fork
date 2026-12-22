@@ -248,6 +248,9 @@ class BinderViewModel @Inject constructor(
             getPackageInfo(packageName, 0, Process.myUid() / AID_USER_OFFSET)
         }
 
+    fun getMediaAlbumPaths(): List<String> =
+        serviceCall("getMediaAlbumPaths") { getMediaAlbumPaths().orEmpty() } ?: emptyList()
+
     fun readSp(who: Int): String? = synchronized(spOperationLock) {
         serviceCall("readSp($who)") { readSp(who) }
             ?.also { updateRemoteSpCache(who, it) }

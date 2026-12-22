@@ -149,4 +149,25 @@
     <string name="record_no_details">仅记录调用信息，未采集明细。</string>
     <string name="record_sample_time">明细采样于 %1$s</string>
     <string name="record_details_truncated">明细限制为 16 项 / 8 KiB；长路径可能缩短，已禁用复制。</string>
+
+    <!-- 模板作用域与相册 -->
+    <string name="apply_to_all_apps">应用到所有应用</string>
+    <string name="apply_to_all_apps_summary">包含后续新安装的应用</string>
+    <string name="all_apps_scope">所有应用（含后续新增）</string>
+    <string name="select_all">全选</string>
+    <string name="clear_selection">清空</string>
+    <string name="album_visibility_title">相册可见范围</string>
+    <string name="album_mode_none">不限制</string>
+    <string name="album_mode_blacklist">黑名单（勾选相册不可见）</string>
+    <string name="album_mode_whitelist">白名单（仅勾选相册可见）</string>
+    <string name="album_scope_hint">黑名单会隐藏勾选的相册；白名单仅显示勾选的相册。过滤路径仍单独生效。</string>
+    <string name="select_albums">选择相册</string>
+    <string name="albums_selected_count">已选择 %d 个相册</string>
+    <string name="loading_albums">正在获取已有相册…</string>
+    <string name="no_albums_found">未找到相册，请先产生媒体文件或手动添加相册路径。</string>
+    <string name="add_album_path">添加相册路径</string>
+    <string name="album_path_hint">相册目录的绝对路径</string>
+    <string name="template_scope_hint_all">应用于所有应用，包含后续新安装的应用。点击保存后生效。</string>
+    <string name="template_save_apps_validation">请至少选择一个应用，或开启“应用到所有应用”</string>
+    <string name="album_mode_summary">%1$s · %2$d 个相册</string>
 </resources>

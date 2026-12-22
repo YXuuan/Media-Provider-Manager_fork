@@ -126,8 +126,47 @@ class TemplatesTest {
     }
 
     @Test
+    fun appliesAllAppsTemplateToPackagesInstalledLater() {
+        val templates = Templates(
+            """[
+                {"template_name":"global","hook_operation":["query"],"apply_to_all_apps":true}
+            ]""".trimIndent(),
+        )
+        assertEquals(listOf("global"), templates.getFilteredTemplates("query", "com.example.future").map { it.templateName })
+        assertTrue(templates.getFilteredTemplates("insert", "com.example.future").isEmpty())
+    }
+
+    @Test
+    fun albumBlacklistHidesSelectedAlbumsAndWhitelistShowsOnlySelectedAlbums() {
+        val blacklist = Template(
+            templateName = "hide private",
+            hookOperation = listOf("query"),
+            applyToApp = listOf("com.example.reader"),
+            permittedMediaTypes = null,
+            filterPath = null,
+            albumMode = Template.ALBUM_MODE_BLACKLIST,
+            albumPaths = listOf("/storage/emulated/0/Pictures/Private"),
+        )
+        val whitelist = blacklist.copy(
+            templateName = "only camera",
+            albumMode = Template.ALBUM_MODE_WHITELIST,
+            albumPaths = listOf("/storage/emulated/0/DCIM/Camera"),
+        )
+        val templates = Templates(null)
+
+        assertTrue(templates.shouldIntercept(listOf(blacklist), "/storage/emulated/0/Pictures/Private/a.jpg", "image/jpeg"))
+        assertFalse(templates.shouldIntercept(listOf(blacklist), "/storage/emulated/0/DCIM/Camera/a.jpg", "image/jpeg"))
+        assertFalse(templates.shouldIntercept(listOf(whitelist), "/storage/emulated/0/DCIM/Camera/a.jpg", "image/jpeg"))
+        assertTrue(templates.shouldIntercept(listOf(whitelist), "/storage/emulated/0/Pictures/Private/a.jpg", "image/jpeg"))
+        assertFalse(templates.shouldIntercept(listOf(whitelist), null, "image/jpeg"))
+    }
+
+    @Test
     fun rejectsMalformedDocuments() {
         assertThrows(RuntimeException::class.java) { Templates("not json") }
         assertThrows(IllegalArgumentException::class.java) { Templates("null") }
+        assertThrows(IllegalArgumentException::class.java) {
+            Templates("""[{"template_name":"bad","hook_operation":["query"],"album_mode":"grey"}]""")
+        }
     }
 }

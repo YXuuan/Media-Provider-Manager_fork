@@ -129,7 +129,9 @@ fun CreateTemplateScreen(
     val initialMediaTypes = permittedMediaTypes?.mapNotNull { it.toIntOrNull() }.orEmpty()
     val legacyPaths = filterPaths?.distinct().orEmpty()
     val initialAlbumMode = albumMode
-        ?.takeIf { it == Template.ALBUM_MODE_BLACKLIST || it == Template.ALBUM_MODE_WHITELIST }
+        ?.takeIf {
+            it == Template.ALBUM_MODE_BLACKLIST || it == Template.ALBUM_MODE_WHITELIST
+        }
         ?: Template.ALBUM_MODE_BLACKLIST.takeIf { legacyPaths.isNotEmpty() }
     val initialAlbumPaths = (albumPaths ?: legacyPaths).distinct()
     var name by rememberSaveable { mutableStateOf(templateName.orEmpty()) }
@@ -180,11 +182,12 @@ fun CreateTemplateScreen(
             templateName = name.trim(),
             hookOperation = selectedOperations,
             applyToApp = if (selectedApplyToAllApps) null else normalizedApps,
-            permittedMediaTypes = selectedMediaTypes.ifEmpty { null },
+            // Empty list is an explicit "unrestricted" so a later template can clear an earlier one.
+            permittedMediaTypes = selectedMediaTypes,
             // Legacy filter_path is now part of the single album/path scope.
             filterPath = null,
             applyToAllApps = selectedApplyToAllApps,
-            albumMode = selectedAlbumMode.takeIf { normalizedAlbumPaths != null },
+            albumMode = selectedAlbumMode ?: Template.ALBUM_MODE_NONE,
             albumPaths = normalizedAlbumPaths,
         )
         isSaving = true

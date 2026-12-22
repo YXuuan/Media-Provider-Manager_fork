@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -64,6 +66,7 @@ fun TemplatesScreen(
     onCreateTemplate: () -> Unit,
     onDeleteTemplate: (Template) -> Unit,
     onEditTemplate: (Template) -> Unit,
+    onMoveTemplate: (Template, Int) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -214,6 +217,9 @@ fun TemplatesScreen(
                 items(templates, key = { it.templateName }) { template ->
                     TemplateItem(
                         template = template,
+                        canMoveUp = template != templates.first(),
+                        canMoveDown = template != templates.last(),
+                        onMove = { direction -> onMoveTemplate(template, direction) },
                         onDelete = { templatePendingDelete = template },
                         onClick = { onEditTemplate(template) },
                     )
@@ -247,6 +253,9 @@ fun TemplatesScreen(
 @Composable
 private fun TemplateItem(
     template: Template,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMove: (Int) -> Unit,
     onDelete: () -> Unit,
     onClick: () -> Unit,
 ) {
@@ -309,6 +318,18 @@ private fun TemplateItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            IconButton(onClick = { onMove(-1) }, enabled = canMoveUp) {
+                Icon(
+                    imageVector = Icons.Default.ArrowUpward,
+                    contentDescription = stringResource(R.string.move_up),
+                )
+            }
+            IconButton(onClick = { onMove(1) }, enabled = canMoveDown) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDownward,
+                    contentDescription = stringResource(R.string.move_down),
+                )
             }
             IconButton(onClick = onDelete) {
                 Icon(

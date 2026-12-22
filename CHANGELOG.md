@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## 1.0.5 — 2026-12-22
+
+- 多模板规则改为「后者覆盖前者」的字段级叠加：同一应用匹配的模板按保存顺序依次覆盖媒体类型、路径/相册范围；未设置的字段沿用前一个模板。显式选择「不限制」会写入清除标记（`permitted_media_types: []`、`album_mode: "none"`），可撤销前面的限制。
+- 模板管理页新增上移/下移按钮，可调整覆盖顺序；模板列表按保存顺序展示，不再按名称排序。
+- 注意：顺序只影响同一应用上的规则叠加，不改变操作类型（查询/插入）的匹配。
+
+Multiple templates for one app now cascade field by field in stored order (later overrides earlier); explicit "Unrestricted" clears earlier restrictions. Templates can be reordered in the template management screen.
+
 ## 1.0.4 — 2026-12-22
 
 - 相册自动获取补全：遍历所有可用外部存储卷（含 SD 卡），取消 4000 行扫描上限（提高到 20 万行，相册数量上限仍为 200），并在 Debug 日志中打印实际枚举出的路径，便于核对遗漏。

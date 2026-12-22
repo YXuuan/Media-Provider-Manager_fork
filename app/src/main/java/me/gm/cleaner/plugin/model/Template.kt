@@ -35,9 +35,22 @@ data class Template(
 ) {
     companion object {
         val GSON: Gson = Gson()
+        const val ALBUM_MODE_NONE = "none"
         const val ALBUM_MODE_BLACKLIST = "blacklist"
         const val ALBUM_MODE_WHITELIST = "whitelist"
     }
+
+    /**
+     * Later templates override earlier ones for the same app (field-level cascade).
+     * null means "inherit from an earlier template"; an empty media-type list or albumMode "none"
+     * explicitly clears the earlier restriction.
+     */
+    internal fun overlaidBy(later: Template): Template = copy(
+        permittedMediaTypes = later.permittedMediaTypes ?: permittedMediaTypes,
+        filterPath = later.filterPath ?: filterPath,
+        albumMode = later.albumMode ?: albumMode,
+        albumPaths = later.albumPaths ?: albumPaths,
+    )
 }
 
 class Templates(json: String?) {
@@ -75,6 +88,7 @@ class Templates(json: String?) {
                 }
                 require(
                     template.albumMode == null ||
+                        template.albumMode == Template.ALBUM_MODE_NONE ||
                         template.albumMode == Template.ALBUM_MODE_BLACKLIST ||
                         template.albumMode == Template.ALBUM_MODE_WHITELIST,
                 ) {
@@ -100,9 +114,12 @@ class Templates(json: String?) {
         require(operation == "query" || operation == "insert") { "Unsupported operation: $operation" }
         val cacheKey = "$operation:$packageName"
         filteredCache[cacheKey]?.let { return it }
+        // Later templates override earlier ones field by field; downstream hookers see one effective rule.
         val computed = _values.filter { template ->
             template.hookOperation.contains(operation) &&
                 (template.applyToAllApps || template.applyToApp?.contains(packageName) == true)
+        }.let { matched ->
+            if (matched.isEmpty()) emptyList() else listOf(matched.reduce { acc, later -> acc.overlaidBy(later) })
         }
         // A bounded cache is enough: the key set is (operation x installed package), and dropping all
         // entries at the limit costs one extra filter pass per package instead of an O(n) queue walk

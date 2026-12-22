@@ -169,5 +169,7 @@
     <string name="album_path_hint">相册目录的绝对路径</string>
     <string name="template_scope_hint_all">应用于所有应用，包含后续新安装的应用。点击保存后生效。</string>
     <string name="template_save_apps_validation">请至少选择一个应用，或开启“应用到所有应用”</string>
+    <string name="move_up">上移（降低优先级）</string>
+    <string name="move_down">下移（提高优先级）</string>
     <string name="album_mode_summary">%1$s · %2$d 个相册</string>
 </resources>

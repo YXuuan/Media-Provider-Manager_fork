@@ -162,6 +162,32 @@ class TemplatesTest {
     }
 
     @Test
+    fun laterTemplateOverridesEarlierTemplateFieldByField() {
+        val first = Template(
+            templateName = "first",
+            hookOperation = listOf("query"),
+            applyToApp = listOf("com.example.app"),
+            permittedMediaTypes = listOf(1),
+            filterPath = null,
+            albumMode = Template.ALBUM_MODE_BLACKLIST,
+            albumPaths = listOf("/storage/emulated/0/Private"),
+        )
+        val second = first.copy(
+            templateName = "second",
+            permittedMediaTypes = null,
+            albumMode = Template.ALBUM_MODE_NONE,
+            albumPaths = null,
+        )
+        val templates = Templates(Template.GSON.toJson(listOf(first, second)))
+
+        val effective = templates.getFilteredTemplates("query", "com.example.app").single()
+        assertEquals(emptyList(), effective.permittedMediaTypes)
+        assertEquals(Template.ALBUM_MODE_NONE, effective.albumMode)
+        assertFalse(templates.shouldIntercept(listOf(effective), "/storage/emulated/0/Private/a.jpg", "image/jpeg"))
+        assertFalse(templates.shouldIntercept(listOf(effective), "/a.jpg", "image/jpeg"))
+    }
+
+    @Test
     fun rejectsMalformedDocuments() {
         assertThrows(RuntimeException::class.java) { Templates("not json") }
         assertThrows(IllegalArgumentException::class.java) { Templates("null") }

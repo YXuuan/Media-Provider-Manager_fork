@@ -41,7 +41,9 @@ The upstream media browser, image viewer, video player, and playground are not i
 
 Select an app in App management, then assign an existing template or create one. Tap **Save** to apply edits; navigating back prompts before discarding an unsaved draft. Templates can be shared, so changing a path affects every assigned app. In the template editor you can pick individual apps, use **Select all**, or enable **Apply to all apps** so apps installed later inherit the rule automatically.
 
-Under **Album & path visibility**, choose Unrestricted, Blacklist (hide selected paths), or Whitelist (show only selected paths). Existing albums are read automatically from MediaProvider; you can also add an absolute path manually. Legacy `filter_path` entries are imported as blacklist paths. Whitelists from multiple templates are unioned, and tables without a `_data` column fail closed under a whitelist.
+Under **Album & path visibility**, choose Unrestricted, Blacklist (hide selected paths), or Whitelist (show only selected paths). Existing albums are read automatically from MediaProvider; you can also add an absolute path manually. Legacy `filter_path` entries are imported as blacklist paths. Tables without a `_data` column fail closed under a whitelist.
+
+When an app has several templates, they cascade **field by field in the order shown in Template management**: later templates override earlier ones, unset fields inherit, and an explicit Unrestricted clears the earlier restriction. Use the up/down buttons to reorder.
 
 Filter paths must match actual directory names. The editor reveals invisible spaces and format characters as `[U+XXXX]`; use the folder picker or manual path editor to check them. Valid filename characters are never removed automatically. Selecting no media types or all types leaves types unrestricted; directory filters still apply.
 
@@ -58,7 +60,7 @@ If Google Photos or another app still shows filtered content, check template ass
 ## Compatibility
 
 - Android 10 (API 29) is the minimum supported version; Android 10–16 is the primary compatibility range.
-- This fork's 1.0.4 and development branch require a framework implementing modern Xposed API 102. Enable the suggested MediaProvider and DownloadProvider scopes; the module app connects through the framework service and does not need a self-scope. Upstream 1.0.0 used the legacy API; verify framework support before upgrading.
+- This fork's 1.0.5 and development branch require a framework implementing modern Xposed API 102. Enable the suggested MediaProvider and DownloadProvider scopes; the module app connects through the framework service and does not need a self-scope. Upstream 1.0.0 used the legacy API; verify framework support before upgrading.
 - After upgrading, restart the scoped processes or reboot. The app checks the injected API and module version; connecting to the framework alone does not mean the current hooks are running. Hot reloading is disabled.
 - MediaProvider is a private system component and vendor implementations vary. Unknown method signatures and internal API failures are handled fail-open, with the reason written to the Xposed log.
 - Scope boundaries: Android Photo Picker uses its own picker URI and grant flow rather than standard app MediaStore queries, and vendor-specific media providers such as Samsung `SecMediaProvider` (`secmedia`) serve separate authorities outside AOSP `MediaProvider`. Access handled exclusively by Photo Picker or `secmedia` is outside this module's filtering scope.

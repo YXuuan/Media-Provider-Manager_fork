@@ -41,6 +41,7 @@ fun templateMediaTypeSummary(context: Context, template: Template): String? =
         }
 
 fun albumModeLabel(context: Context, value: String?): String = when (value) {
+    Template.ALBUM_MODE_NONE -> context.getString(R.string.album_mode_none)
     Template.ALBUM_MODE_WHITELIST -> context.getString(R.string.album_mode_whitelist)
     else -> context.getString(R.string.album_mode_blacklist)
 }

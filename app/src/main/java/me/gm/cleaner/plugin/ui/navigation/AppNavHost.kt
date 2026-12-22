@@ -34,7 +34,6 @@ import me.gm.cleaner.plugin.ui.screens.createtemplate.CreateTemplateScreen
 import me.gm.cleaner.plugin.ui.screens.settings.SettingsScreen
 import me.gm.cleaner.plugin.ui.screens.templates.TemplatesScreen
 import me.gm.cleaner.plugin.ui.screens.usagerecord.UsageRecordScreen
-import me.gm.cleaner.plugin.util.collatorComparator
 
 @Composable
 fun AppNavHost(
@@ -61,9 +60,8 @@ fun AppNavHost(
     val templateJson = sparseArray.get(SpIdentifiers.TEMPLATE_PREFERENCES)
     val rootSpJson = sparseArray.get(SpIdentifiers.ROOT_PREFERENCES)
     val templateList: List<Template> = remember(templateJson) {
-        runCatching {
-            Templates(templateJson).values.sortedWith(collatorComparator { it.templateName })
-        }.getOrDefault(emptyList())
+        runCatching { Templates(templateJson).values }.getOrDefault(emptyList())
+        // Stored order is meaningful: later templates override earlier ones for the same app.
     }
 
     NavHost(
@@ -183,6 +181,23 @@ fun AppNavHost(
                             albumPaths = template.albumPaths,
                         )
                     )
+                },
+                onMoveTemplate = { template, direction ->
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            binderViewModel.updateTemplates { current ->
+                                val index = current.indexOfFirst { it.templateName == template.templateName }
+                                val target = index + direction
+                                if (index < 0 || target !in current.indices) {
+                                    current
+                                } else {
+                                    current.toMutableList().apply {
+                                        add(target, removeAt(index))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 },
             )
         }

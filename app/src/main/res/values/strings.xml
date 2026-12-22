@@ -180,5 +180,7 @@
     <string name="album_path_hint">Absolute directory path</string>
     <string name="template_scope_hint_all">Applies to all apps, including those installed later. Save to apply changes.</string>
     <string name="template_save_apps_validation">Select at least one app or enable Apply to all apps</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="album_mode_summary">%1$s · %2$d album(s)</string>
 </resources>

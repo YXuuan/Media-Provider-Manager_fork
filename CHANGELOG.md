@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 1.0.6 — 2026-12-22
+
+- 媒体目录选择器改为层级树：按目录层级展示，未包含媒体文件的中间层级也会显示并可勾选；勾选父目录即覆盖其子目录（三态显示），同路径归并到同一节点。
+- 全局表述由「相册」改为「媒体目录」：模块管理所有媒体类型（图片、视频、音频、文档等），不再局限于相册。
+
+Media folder picker is now a hierarchical tree with selectable intermediate levels; selecting a parent covers descendants. Wording updated from albums to media folders across all locales.
+
 ## 1.0.5 — 2026-12-22
 
 - 多模板规则改为「后者覆盖前者」的字段级叠加：同一应用匹配的模板按保存顺序依次覆盖媒体类型、路径/相册范围；未设置的字段沿用前一个模板。显式选择「不限制」会写入清除标记（`permitted_media_types: []`、`album_mode: "none"`），可撤销前面的限制。

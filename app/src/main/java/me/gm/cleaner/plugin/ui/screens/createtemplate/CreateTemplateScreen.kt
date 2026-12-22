@@ -38,6 +38,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.AlertDialog
@@ -53,6 +55,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -675,6 +679,126 @@ private fun TargetAppPickerDialog(
     )
 }
 
+private class MediaDirNode(val label: String, var fullPath: String?) {
+    val children = LinkedHashMap<String, MediaDirNode>()
+
+    fun allPaths(): List<String> = buildList {
+        fullPath?.let { add(it) }
+        children.values.forEach { addAll(it.allPaths()) }
+    }
+}
+
+private data class MediaDirPart(val label: String, val fullPath: String)
+
+/** Splits an absolute path into display levels while keeping the absolute path of every level. */
+private fun mediaDirParts(path: String, internalLabel: String): List<MediaDirPart> {
+    val normalized = path.trimEnd('/')
+    val internal = "/storage/emulated/"
+    val external = "/storage/"
+    val prefix: String
+    val firstLabel: String
+    val tail: List<String>
+    when {
+        normalized.startsWith(internal) -> {
+            val rest = normalized.removePrefix(internal)
+            val user = rest.substringBefore('/')
+            prefix = "$internal$user"
+            firstLabel = "$internalLabel($user)"
+            tail = rest.substringAfter('/', "").split('/').filter { it.isNotEmpty() }
+        }
+
+        normalized.startsWith(external) -> {
+            val rest = normalized.removePrefix(external)
+            val volume = rest.substringBefore('/')
+            prefix = "$external$volume"
+            firstLabel = volume
+            tail = rest.substringAfter('/', "").split('/').filter { it.isNotEmpty() }
+        }
+
+        else -> {
+            val segments = normalized.split('/').filter { it.isNotEmpty() }
+            return segments.mapIndexed { index, segment ->
+                MediaDirPart(segment, segments.take(index + 1).joinToString("/", "/"))
+            }
+        }
+    }
+    return listOf(MediaDirPart(firstLabel, prefix)) + tail.mapIndexed { index, segment ->
+        MediaDirPart(segment, prefix + tail.take(index + 1).joinToString("/", "/"))
+    }
+}
+
+private fun buildMediaDirTree(paths: List<String>, internalLabel: String): MediaDirNode {
+    val root = MediaDirNode("", null)
+    paths.distinct().sorted().forEach { path ->
+        val parts = mediaDirParts(path, internalLabel)
+        var node = root
+        parts.forEachIndexed { index, part ->
+            val child = node.children.getOrPut(part.label) { MediaDirNode(part.label, part.fullPath) }
+            if (index == parts.lastIndex && child.fullPath == null) child.fullPath = part.fullPath
+            node = child
+        }
+    }
+    return root
+}
+
+@Composable
+private fun MediaDirNodeRow(
+    node: MediaDirNode,
+    depth: Int,
+    expanded: Set<String>,
+    selection: Set<String>,
+    onToggleExpand: (String) -> Unit,
+    onToggle: (String) -> Unit,
+) {
+    val key = node.fullPath ?: node.label
+    val state = when {
+        node.fullPath != null && node.fullPath in selection -> ToggleableState.On
+        node.allPaths().any { it in selection } -> ToggleableState.Indeterminate
+        else -> ToggleableState.Off
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = node.fullPath != null) { node.fullPath?.let(onToggle) }
+            .padding(start = (12 * depth).dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (node.children.isNotEmpty()) {
+            IconButton(onClick = { onToggleExpand(key) }) {
+                Icon(
+                    imageVector = if (key in expanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowRight,
+                    contentDescription = null,
+                )
+            }
+        } else {
+            Box(modifier = Modifier.size(48.dp))
+        }
+        TriStateCheckbox(state = state, onClick = null)
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(
+                text = node.label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            node.fullPath?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    if (node.children.isNotEmpty() && key in expanded) {
+        node.children.values.forEach { child ->
+            MediaDirNodeRow(child, depth + 1, expanded, selection, onToggleExpand, onToggle)
+        }
+    }
+}
+
 @Composable
 private fun AlbumPickerDialog(
     binderViewModel: BinderViewModel,
@@ -682,19 +806,39 @@ private fun AlbumPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
+    val internalLabel = stringResource(R.string.internal_storage)
     var searchQuery by remember { mutableStateOf("") }
     var draftSelection by remember(initialSelection) { mutableStateOf(initialSelection) }
     var manualPath by remember { mutableStateOf("") }
+    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val albums by produceState<List<String>?>(initialValue = null, key1 = binderViewModel) {
         value = withContext(Dispatchers.IO) { binderViewModel.getMediaAlbumPaths() }
     }
     val knownAlbums = remember(albums, draftSelection) {
-        (albums.orEmpty() + draftSelection).distinct().sortedWith(collatorComparator { it })
+        (albums.orEmpty() + draftSelection).distinct().sorted()
     }
-    val filteredAlbums = remember(knownAlbums, searchQuery) {
+    val allPaths = remember(knownAlbums, internalLabel) {
+        knownAlbums.flatMap { path -> mediaDirParts(path, internalLabel).map { it.fullPath } }
+            .distinct()
+    }
+    val filteredPaths = remember(knownAlbums, searchQuery) {
         val query = searchQuery.trim()
-        knownAlbums.filter { path -> query.isEmpty() || path.contains(query, ignoreCase = true) }
+        if (query.isEmpty()) knownAlbums else knownAlbums.filter { it.contains(query, ignoreCase = true) }
+    }
+    val tree = remember(filteredPaths, internalLabel) { buildMediaDirTree(filteredPaths, internalLabel) }
+
+    LaunchedEffect(knownAlbums) {
+        if (expanded.isEmpty()) {
+            expanded = knownAlbums.flatMap { path ->
+                mediaDirParts(path, internalLabel).take(2).map { it.fullPath }
+            }.toSet()
+        }
+    }
+
+    fun toggleNode(fullPath: String) {
+        val covered = allPaths.filter { it == fullPath || it.startsWith("$fullPath/") }.toSet()
+        draftSelection = if (fullPath in draftSelection) draftSelection - covered else (draftSelection - covered) + fullPath
     }
 
     AlertDialog(
@@ -718,7 +862,11 @@ private fun AlbumPickerDialog(
                 ) {
                     TextButton(
                         enabled = albums != null,
-                        onClick = { draftSelection = knownAlbums.toSet() },
+                        onClick = {
+                            draftSelection = allPaths
+                                .map { path -> mediaDirParts(path, internalLabel).first().fullPath }
+                                .toSet()
+                        },
                     ) { Text(stringResource(R.string.select_all)) }
                     TextButton(onClick = { draftSelection = emptySet() }) {
                         Text(stringResource(R.string.clear_selection))
@@ -727,20 +875,14 @@ private fun AlbumPickerDialog(
                 when {
                     albums == null -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 160.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
                             contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        ) { CircularProgressIndicator() }
                     }
 
-                    filteredAlbums.isEmpty() -> {
+                    filteredPaths.isEmpty() -> {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 120.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -752,47 +894,18 @@ private fun AlbumPickerDialog(
                     }
 
                     else -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 320.dp),
-                        ) {
-                            items(filteredAlbums, key = { it }) { path ->
-                                val selected = path in draftSelection
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            draftSelection = if (selected) {
-                                                draftSelection - path
-                                            } else {
-                                                draftSelection + path
-                                            }
-                                        }
-                                        .padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Checkbox(checked = selected, onCheckedChange = null)
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(start = 8.dp),
-                                    ) {
-                                        Text(
-                                            text = path.substringAfterLast('/').ifBlank { path },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = path,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
+                        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                            items(tree.children.values.toList(), key = { it.label }) { node ->
+                                MediaDirNodeRow(
+                                    node = node,
+                                    depth = 0,
+                                    expanded = expanded,
+                                    selection = draftSelection,
+                                    onToggleExpand = { key ->
+                                        expanded = if (key in expanded) expanded - key else expanded + key
+                                    },
+                                    onToggle = ::toggleNode,
+                                )
                             }
                         }
                     }

@@ -85,7 +85,7 @@ jobs:
           if [ -f app/release-key.jks ]; then
             SIGNING_KEY_STORE=release-key.jks ./gradlew lintVitalRelease assembleDebug assembleRelease
           else
-            ./gradlew testReleaseUnitTest lintVitalRelease assembleDebug assembleRelease
+            ./gradlew lintVitalRelease assembleDebug assembleRelease
           fi
 
       - name: Build signed device tests

@@ -11,3 +11,6 @@ local.properties
 *.keystore
 app/schemas/
 repro-*/
+
+# User-provided logs (never commit)
+日志/

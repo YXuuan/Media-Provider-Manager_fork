@@ -3,10 +3,15 @@ name: Android CI Build
 on:
   push:
     branches: [ main, Re ]
-    tags: [ 'v*' ]
   pull_request:
     branches: [ main, Re ]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.2); must match versionName in app/build.gradle'
+        required: true
+        type: string
+        default: '1.0.2'
 
 permissions:
   contents: read
@@ -51,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/Re' || startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/Re'
 
     steps:
       - uses: actions/checkout@v4
@@ -146,11 +151,16 @@ jobs:
           archive: false
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_VERSION#v}"
+          grep -q "versionName '$VERSION'" app/build.gradle || {
+            echo "versionName in app/build.gradle does not match requested version $VERSION"
+            exit 1
+          }
           mkdir -p dist
           RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           cp "$RELEASE_APK" "dist/Media-Provider-Manager-${VERSION}-release.apk"
@@ -163,7 +173,8 @@ jobs:
           - Both Release and Debug APKs are built by GitHub Actions; the Debug APK keeps full debug logging for troubleshooting.
           - When no signing secrets are configured, the Release APK is signed with the standard Android debug key (not a production signing key).
           EOF
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "v$VERSION" \
+            --target "$GITHUB_SHA" \
             --title "$VERSION" \
             --notes-file dist/release-notes.md \
             dist/*.apk

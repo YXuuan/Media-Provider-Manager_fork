@@ -72,7 +72,7 @@ Use JDK 21, Android SDK 37 (37.0), and Build Tools 36.0.0. The wrapper uses Grad
 ./gradlew assembleRelease
 ```
 
-CI runs unit tests, Android Lint, and builds both Debug and Release APKs; pushing a `v*` tag publishes them to GitHub Release with full debug logging retained in the Debug APK. Both APKs are checked with `tools/verify_xposed_apk.py` for modern entry metadata, retained constructors, absence of legacy API references, and compile-only API isolation. Without signing secrets the Release APK is signed with the standard Android debug key so it is installable; configuring `SIGNING_KEY_STORE_BASE64` and related secrets enables production signing. Core rule matching, path boundaries, and database type conversions should be covered by unit tests before merging.
+CI runs unit tests, Android Lint, and builds both Debug and Release APKs; a code push triggers one build run; to publish, run `Android CI Build` manually from the Actions tab with the release version (must match `versionName`) — that single run builds and publishes to GitHub Release with full debug logging retained in the Debug APK. Both APKs are checked with `tools/verify_xposed_apk.py` for modern entry metadata, retained constructors, absence of legacy API references, and compile-only API isolation. Without signing secrets the Release APK is signed with the standard Android debug key so it is installable; configuring `SIGNING_KEY_STORE_BASE64` and related secrets enables production signing. Core rule matching, path boundaries, and database type conversions should be covered by unit tests before merging.
 
 ## Data and privacy
 

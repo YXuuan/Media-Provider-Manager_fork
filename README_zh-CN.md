@@ -72,7 +72,7 @@
 ./gradlew assembleRelease
 ```
 
-CI 会执行单元测试、Android Lint，同时构建 Debug 与 Release APK，并在推送 `v*` 标签时通过 GitHub Actions 发布到 GitHub Release（Debug 保留完整调试日志）。Debug 与 Release APK 均通过 `tools/verify_xposed_apk.py` 检查现代模块入口、构造方法保留、旧 API 引用清除和框架 API 的打包隔离。未配置签名 Secrets 时 Release APK 使用标准 Android debug 密钥签名以便直接安装；配置 `SIGNING_KEY_STORE_BASE64` 等 Secrets 后自动使用正式签名。核心规则、路径边界和数据库类型转换均应通过单元测试后再合并。
+CI 会执行单元测试、Android Lint，同时构建 Debug 与 Release APK；代码推送只触发一条构建 run，需要发布时在 Actions 页面手动运行 `Android CI Build` 并填写版本号（需与 `versionName` 一致），该 run 会构建并发布到 GitHub Release（Debug 保留完整调试日志）。Debug 与 Release APK 均通过 `tools/verify_xposed_apk.py` 检查现代模块入口、构造方法保留、旧 API 引用清除和框架 API 的打包隔离。未配置签名 Secrets 时 Release APK 使用标准 Android debug 密钥签名以便直接安装；配置 `SIGNING_KEY_STORE_BASE64` 等 Secrets 后自动使用正式签名。核心规则、路径边界和数据库类型转换均应通过单元测试后再合并。
 
 ## 数据与隐私
 

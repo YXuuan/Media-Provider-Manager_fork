@@ -25,7 +25,6 @@ import androidx.room.Room
 import me.gm.cleaner.plugin.util.L
 import me.gm.cleaner.plugin.xposed.util.FileUtils
 import me.gm.cleaner.plugin.xposed.util.Reflection
-import java.io.File
 import me.gm.cleaner.plugin.BuildConfig
 import me.gm.cleaner.plugin.IManagerService
 import me.gm.cleaner.plugin.IMediaChangeObserver
